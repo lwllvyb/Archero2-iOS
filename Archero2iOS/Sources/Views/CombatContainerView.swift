@@ -1,0 +1,546 @@
+import SwiftUI
+import SpriteKit
+
+struct CombatContainerView: View {
+    @EnvironmentObject var store: GameStore
+    let config: BattleLaunchConfig
+    let onExit: () -> Void
+
+    @StateObject private var hud = CombatHUDModel()
+    @State private var scene: ArcheroCombatScene?
+    @State private var showPauseMenu = false
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                if let activeScene = scene {
+                    SpriteView(scene: activeScene, options: [.ignoresSiblingOrder])
+                        .ignoresSafeArea()
+                } else {
+                    AppTheme.bgDark.ignoresSafeArea()
+                }
+
+                // MARK: - Top HUD Overlay
+                VStack(spacing: 6) {
+                    topHUDHeader
+                    if let bossName = hud.bossName {
+                        bossBarView(name: bossName, hp: hud.bossHP, maxHP: hud.bossMaxHP, color: AppTheme.crimson)
+                    } else if let rivalName = hud.opponentHeroName {
+                        bossBarView(name: rivalName, hp: hud.opponentHP, maxHP: hud.opponentMaxHP, color: AppTheme.purple)
+                    }
+
+                    if let msg = hud.bannerMessage {
+                        Text(msg)
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(Color.black.opacity(0.75))
+                            .cornerRadius(12)
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(AppTheme.gold, lineWidth: 1))
+                            .transition(.opacity)
+                    }
+
+                    if hud.portalReady {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.circle.fill")
+                            Text("本波已清空！向上走入传送门进入下一波")
+                        }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(AppTheme.emerald)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Color.black.opacity(0.72))
+                        .cornerRadius(10)
+                    }
+
+                    Spacer()
+
+                    bottomHUDStrip
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+
+                // MARK: - Skill Offer Modal (LevelUp / Valkyrie / Angel / Devil / Wheel)
+                if let offer = hud.pendingOffer {
+                    skillOfferOverlay(offer)
+                }
+
+                // MARK: - Pause Menu
+                if showPauseMenu {
+                    pauseOverlay
+                }
+
+                // MARK: - Result Settlement Screen
+                if let result = hud.resultSummary {
+                    battleResultOverlay(result)
+                }
+            }
+            .onAppear {
+                if scene == nil {
+                    let s = ArcheroCombatScene(size: geo.size, config: config, hud: hud)
+                    s.onBattleFinished = { victory, waves, total, kills, dmg, dur, gold in
+                        DispatchQueue.main.async {
+                            let summary = store.settleBattle(
+                                mode: config.mode,
+                                chapter: config.chapter,
+                                victory: victory,
+                                wavesCleared: waves,
+                                totalWaves: total,
+                                kills: kills,
+                                totalDamageDealt: dmg,
+                                durationSeconds: dur,
+                                goldPickedUp: gold
+                            )
+                            hud.resultSummary = summary
+                        }
+                    }
+                    scene = s
+                }
+            }
+        }
+        .statusBarHidden(true)
+    }
+
+    // MARK: - HUD Components
+
+    private var topHUDHeader: some View {
+        VStack(spacing: 5) {
+            HStack(spacing: 8) {
+                // Pause
+                Button {
+                    showPauseMenu = true
+                    scene?.setPausedByUI(true)
+                } label: {
+                    Image(systemName: "pause.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 34, height: 34)
+                        .background(Color.black.opacity(0.55))
+                        .cornerRadius(10)
+                }
+
+                // Wave / Timer Pill
+                VStack(alignment: .leading, spacing: 2) {
+                    if let rem = hud.remainingSeconds {
+                        Text(String(format: "%@ · 剩余 %02d:%02d", config.mode.displayName, rem / 60, rem % 60))
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundColor(AppTheme.gold)
+                    } else {
+                        Text("\(config.mode == .skyTower ? "通天塔 \(config.towerFloor)层" : config.mode.displayName) · 波次 \(hud.currentWave)/\(hud.totalWaves)")
+                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .foregroundColor(.white)
+                    }
+
+                    HStack(spacing: 10) {
+                        Label("\(hud.goldCollected)", systemImage: "bitcoinsign.circle.fill")
+                            .foregroundColor(AppTheme.gold)
+                        Label("\(hud.killsCount)", systemImage: "flame.fill")
+                            .foregroundColor(.orange)
+                        if config.mode == .sealBattle {
+                            Text("总伤 \(formatCompact(hud.totalDamageDealt))")
+                                .foregroundColor(AppTheme.cyan)
+                        } else if hud.comboCount > 1 {
+                            Text("\(hud.comboCount) 连击")
+                                .foregroundColor(AppTheme.cyan)
+                        }
+                    }
+                    .font(.system(size: 11, weight: .bold))
+                }
+
+                Spacer()
+
+                // Auto-Battle Toggle & Speed (1x/2x/3x)
+                HStack(spacing: 6) {
+                    Button {
+                        scene?.cycleSpeedMultiplier()
+                    } label: {
+                        Text("\(hud.speedMultiplier)x")
+                            .font(.system(size: 12, weight: .black, design: .rounded))
+                            .foregroundColor(hud.speedMultiplier > 1 ? .black : .white)
+                            .frame(width: 34, height: 32)
+                            .background(hud.speedMultiplier > 1 ? AppTheme.gold : Color.black.opacity(0.55))
+                            .cornerRadius(9)
+                    }
+
+                    if config.mode != .pvpArena {
+                        Button {
+                            scene?.toggleAutoBattle()
+                        } label: {
+                            Text(hud.isAutoBattle ? "自动" : "手动")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(hud.isAutoBattle ? .black : .white)
+                                .padding(.horizontal, 8)
+                                .frame(height: 32)
+                                .background(hud.isAutoBattle ? AppTheme.emerald : Color.black.opacity(0.55))
+                                .cornerRadius(9)
+                        }
+                    }
+                }
+            }
+
+            // Player HP + Shield Bar
+            HStack(spacing: 8) {
+                Text("Lv.\(hud.runLevel)")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(AppTheme.cyan)
+                    .cornerRadius(6)
+
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.black.opacity(0.65))
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(LinearGradient(colors: [AppTheme.emerald, Color.green], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: g.size.width * max(0, min(1, hud.currentHP / max(1, hud.maxHP))))
+                        HStack {
+                            Text("HP \(Int(hud.currentHP))/\(Int(hud.maxHP))")
+                                .font(.system(size: 10, weight: .heavy))
+                                .foregroundColor(.white)
+                            Spacer()
+                            if hud.shieldStacks > 0 {
+                                Label("\(hud.shieldStacks)", systemImage: "shield.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(AppTheme.cyan)
+                            }
+                        }
+                        .padding(.horizontal, 6)
+                    }
+                }
+                .frame(height: 18)
+            }
+
+            // EXP Bar
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.black.opacity(0.5))
+                    Capsule().fill(AppTheme.cyan)
+                        .frame(width: g.size.width * max(0, min(1, hud.currentExp / max(1, hud.expToNextLevel))))
+                }
+            }
+            .frame(height: 5)
+        }
+        .padding(8)
+        .background(Color.black.opacity(0.45))
+        .cornerRadius(14)
+    }
+
+    private func bossBarView(name: String, hp: Double, maxHP: Double, color: Color) -> some View {
+        VStack(spacing: 3) {
+            HStack {
+                Text(name)
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(.white)
+                Spacer()
+                Text("\(Int(hp)) / \(Int(maxHP))")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white.opacity(0.85))
+            }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.black.opacity(0.7))
+                    Capsule().fill(color)
+                        .frame(width: g.size.width * max(0, min(1, hp / max(1, maxHP))))
+                }
+            }
+            .frame(height: 9)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.black.opacity(0.58))
+        .cornerRadius(10)
+    }
+
+    private var bottomHUDStrip: some View {
+        HStack {
+            if !hud.activeSkillIds.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(hud.activeSkillIds.prefix(10), id: \.self) { sid in
+                            let sk = GameCatalog.skill(for: sid)
+                            Image(systemName: sk.iconName)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(sk.rarity.color)
+                                .frame(width: 26, height: 26)
+                                .background(Color.black.opacity(0.62))
+                                .cornerRadius(7)
+                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(sk.rarity.color.opacity(0.8), lineWidth: 1))
+                        }
+                    }
+                }
+            } else {
+                Text("拖动摇杆走位躲避 · 松手自动锁定射击")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.65))
+            }
+            Spacer()
+        }
+    }
+
+    // MARK: - Skill Offer Modal
+
+    private func skillOfferOverlay(_ offer: SkillOfferModal) -> some View {
+        ZStack {
+            Color.black.opacity(0.78).ignoresSafeArea()
+            VStack(spacing: 14) {
+                VStack(spacing: 4) {
+                    Text(offer.provider.title)
+                        .font(.system(size: 22, weight: .black, design: .rounded))
+                        .foregroundColor(offer.provider == .devil ? AppTheme.crimson : AppTheme.gold)
+                    Text(offer.provider.subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.78))
+                }
+
+                VStack(spacing: 10) {
+                    ForEach(offer.skills) { skill in
+                        let devilCost = offer.devilHPCosts[skill.id]
+                        Button {
+                            scene?.selectSkillFromOffer(skill, devilCostHP: devilCost)
+                        } label: {
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(skill.rarity.color.opacity(0.24))
+                                        .frame(width: 52, height: 52)
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(skill.rarity.color, lineWidth: 2))
+                                    Image(systemName: skill.iconName)
+                                        .font(.system(size: 22, weight: .bold))
+                                        .foregroundColor(skill.rarity.color)
+                                }
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(skill.name)
+                                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                            .foregroundColor(.white)
+                                        Text(skill.rarity.displayName)
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(skill.rarity.color)
+                                            .cornerRadius(4)
+                                        Text(skill.category.displayName)
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundColor(.white.opacity(0.65))
+                                    }
+                                    Text(skill.subtitle)
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(AppTheme.gold)
+                                    Text(skill.description)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.white.opacity(0.75))
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                    if let hpCost = devilCost {
+                                        Text("代价：永久扣除 \(hpCost) 点本局最大生命")
+                                            .font(.system(size: 11, weight: .bold))
+                                            .foregroundColor(AppTheme.crimson)
+                                    }
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+                            .background(AppTheme.cardBg)
+                            .cornerRadius(14)
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(skill.rarity.color.opacity(0.65), lineWidth: 1.5))
+                        }
+                    }
+                }
+
+                if offer.provider == .devil {
+                    Button("拒绝恶魔交易") {
+                        scene?.declineDevilOffer()
+                    }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white.opacity(0.8))
+                    .padding(.vertical, 8)
+                }
+            }
+            .padding(18)
+            .background(AppTheme.cardElevated)
+            .cornerRadius(22)
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppTheme.gold.opacity(0.45), lineWidth: 1.5))
+            .padding(.horizontal, 16)
+        }
+    }
+
+    // MARK: - Pause Overlay
+
+    private var pauseOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.75).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text("战斗暂停")
+                    .font(.system(size: 22, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+
+                if !hud.activeSkillIds.isEmpty {
+                    Text("已装配技能 (\(hud.activeSkillIds.count))")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(AppTheme.gold)
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 8) {
+                            ForEach(hud.activeSkillIds, id: \.self) { sid in
+                                let sk = GameCatalog.skill(for: sid)
+                                HStack(spacing: 4) {
+                                    Image(systemName: sk.iconName)
+                                        .foregroundColor(sk.rarity.color)
+                                    Text(sk.name)
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                }
+                                .padding(6)
+                                .frame(maxWidth: .infinity)
+                                .background(AppTheme.cardBg)
+                                .cornerRadius(8)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 170)
+                }
+
+                HStack(spacing: 12) {
+                    Button("退出结算") {
+                        showPauseMenu = false
+                        scene?.surrenderAndFinish()
+                    }
+                    .buttonStyle(GameButtonStyle(gradient: [AppTheme.crimson, Color.red.opacity(0.8)]))
+
+                    Button("继续战斗") {
+                        showPauseMenu = false
+                        scene?.setPausedByUI(false)
+                    }
+                    .buttonStyle(GameButtonStyle(gradient: [AppTheme.emerald, Color.green]))
+                }
+            }
+            .padding(20)
+            .background(AppTheme.cardElevated)
+            .cornerRadius(20)
+            .padding(24)
+        }
+    }
+
+    // MARK: - Battle Result Settlement
+
+    private func battleResultOverlay(_ res: BattleResultSummary) -> some View {
+        ZStack {
+            Color.black.opacity(0.84).ignoresSafeArea()
+            VStack(spacing: 14) {
+                Text(res.victory ? "战斗胜利！" : "挑战结束")
+                    .font(.system(size: 28, weight: .black, design: .rounded))
+                    .foregroundColor(res.victory ? AppTheme.gold : AppTheme.crimson)
+
+                HStack(spacing: 18) {
+                    statPill(title: "波次", value: "\(res.wavesCleared)/\(res.totalWaves)")
+                    statPill(title: "击败", value: "\(res.kills)")
+                    statPill(title: "总伤害", value: formatCompact(res.totalDamageDealt))
+                }
+
+                if let delta = res.arenaRatingDelta {
+                    Text("竞技场积分 \(delta >= 0 ? "+\(delta)" : "\(delta)")")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundColor(delta >= 0 ? AppTheme.emerald : AppTheme.crimson)
+                }
+                if let floor = res.newTowerFloor {
+                    Text("通天塔晋升至第 \(floor) 层！并返还门票 + 2 符文铲")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(AppTheme.cyan)
+                }
+                if res.sealNewRecord {
+                    Text("刷新封印之战最高伤害纪录！")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(AppTheme.gold)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("战利品收获")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white.opacity(0.75))
+
+                    HStack(spacing: 12) {
+                        Label("+\(res.rewardGold) 金币", systemImage: "bitcoinsign.circle.fill")
+                            .foregroundColor(AppTheme.gold)
+                        Label("+\(res.rewardGems) 钻石", systemImage: "diamond.fill")
+                            .foregroundColor(AppTheme.cyan)
+                    }
+                    .font(.system(size: 14, weight: .heavy))
+
+                    if !res.droppedGear.isEmpty || !res.droppedRunes.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(res.droppedGear) { gear in
+                                    VStack(spacing: 3) {
+                                        Image(systemName: gear.template.slot.iconName)
+                                            .foregroundColor(gear.rarity.color)
+                                        Text(gear.template.name)
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundColor(.white)
+                                    }
+                                    .padding(8)
+                                    .background(AppTheme.cardBg)
+                                    .cornerRadius(10)
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(gear.rarity.color, lineWidth: 1))
+                                }
+                                ForEach(res.droppedRunes) { rune in
+                                    VStack(spacing: 3) {
+                                        Image(systemName: rune.template.iconName)
+                                            .foregroundColor(rune.rarity.color)
+                                        Text(rune.template.name)
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundColor(.white)
+                                    }
+                                    .padding(8)
+                                    .background(AppTheme.cardBg)
+                                    .cornerRadius(10)
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(rune.rarity.color, lineWidth: 1))
+                                }
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(AppTheme.cardBg)
+                .cornerRadius(14)
+
+                Button("返回主城") {
+                    onExit()
+                }
+                .buttonStyle(GameButtonStyle())
+            }
+            .padding(20)
+            .background(AppTheme.cardElevated)
+            .cornerRadius(22)
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppTheme.gold.opacity(0.6), lineWidth: 1.5))
+            .padding(20)
+        }
+    }
+
+    private func statPill(title: String, value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 16, weight: .black, design: .rounded))
+                .foregroundColor(.white)
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.white.opacity(0.65))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(AppTheme.cardBg)
+        .cornerRadius(10)
+    }
+
+    private func formatCompact(_ n: Int) -> String {
+        if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1_000_000) }
+        if n >= 10_000 { return String(format: "%.1fK", Double(n) / 1_000) }
+        return "\(n)"
+    }
+}

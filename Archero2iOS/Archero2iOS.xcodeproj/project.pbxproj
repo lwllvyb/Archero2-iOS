@@ -1,0 +1,465 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0619C8C028DA0E5F3BC28EFC /* GameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E594AA3A88B08C35422436 /* GameStore.swift */; };
+		1E3A41F2F12FF4224B5BE97E /* ShopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B7AE120BB498504AC224BEF /* ShopView.swift */; };
+		27CCC0ED97749019E6EDC1E6 /* SpriteTextureFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CD98772460ABF20381F13B /* SpriteTextureFactory.swift */; };
+		3296A014EA3394D3EB3107EC /* BattleHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F20E9DE1B9C7A5C6516D206 /* BattleHubView.swift */; };
+		3B225733A0E907A54697798C /* RuneRuinsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5219AA593A731B04065DF0E2 /* RuneRuinsView.swift */; };
+		4EDB3E8CCE6AA268C4B0BB37 /* EquipmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 629807CF916E40F19F855A9F /* EquipmentView.swift */; };
+		6FAB07F1A9E763741FB64429 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AD882275735928889BE37AF1 /* Assets.xcassets */; };
+		73E98A83C085BB97CAB90041 /* CombatContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73CB8FDA830C16304ACDD5FA /* CombatContainerView.swift */; };
+		7404ACA5A41E20B5885E157E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 528DE735E95E79EF639B382F /* Theme.swift */; };
+		7977DCF1DEA4A56DB45D8969 /* SkillModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B092549D16663DC7DEBC321 /* SkillModels.swift */; };
+		79FC8C061AEEB7649601BCEA /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CFA6DA158D561E92D320D2A /* MainTabView.swift */; };
+		7EFFF15677DACBFD202BB3E3 /* Archero2App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55074D3E71CD4BC9867626F7 /* Archero2App.swift */; };
+		867828D9796A86FD6B776F40 /* CombatTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 282800C35D609AF80DBAC164 /* CombatTypes.swift */; };
+		8E7AA46020AE6EB1ED195480 /* SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1525612BDF46E612C43FE9B3 /* SoundManager.swift */; };
+		95555C77087C0E4D7486B096 /* ArcheroCombatScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23EF10A12695F05272D9A910 /* ArcheroCombatScene.swift */; };
+		A161FD455A6266DB5F9634BF /* GameEnums.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBB7DCF76BA0ECEC7D8B4D6 /* GameEnums.swift */; };
+		BC9049B49BA6C22A14367EAE /* GameCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AF77E5B6EBD4F3DFF457EBA /* GameCatalog.swift */; };
+		C222BDD3EC5D7F45B208EA98 /* ProgressionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BE3AE8AB1BA69ACDE5EACF /* ProgressionView.swift */; };
+		C2F1AE32EFDA2A990910E24A /* RunesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58D2A87E667AECB67332F3BE /* RunesView.swift */; };
+		DCB63C1E3ECD92E93E1EC91B /* MetaModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5047B7A6015760B0A23E3909 /* MetaModels.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1525612BDF46E612C43FE9B3 /* SoundManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundManager.swift; sourceTree = "<group>"; };
+		20BE3AE8AB1BA69ACDE5EACF /* ProgressionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressionView.swift; sourceTree = "<group>"; };
+		23EF10A12695F05272D9A910 /* ArcheroCombatScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArcheroCombatScene.swift; sourceTree = "<group>"; };
+		282800C35D609AF80DBAC164 /* CombatTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CombatTypes.swift; sourceTree = "<group>"; };
+		5047B7A6015760B0A23E3909 /* MetaModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaModels.swift; sourceTree = "<group>"; };
+		5219AA593A731B04065DF0E2 /* RuneRuinsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuneRuinsView.swift; sourceTree = "<group>"; };
+		528DE735E95E79EF639B382F /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		55074D3E71CD4BC9867626F7 /* Archero2App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Archero2App.swift; sourceTree = "<group>"; };
+		58D2A87E667AECB67332F3BE /* RunesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunesView.swift; sourceTree = "<group>"; };
+		629807CF916E40F19F855A9F /* EquipmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EquipmentView.swift; sourceTree = "<group>"; };
+		6CFA6DA158D561E92D320D2A /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		6F20E9DE1B9C7A5C6516D206 /* BattleHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BattleHubView.swift; sourceTree = "<group>"; };
+		73CB8FDA830C16304ACDD5FA /* CombatContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CombatContainerView.swift; sourceTree = "<group>"; };
+		7B092549D16663DC7DEBC321 /* SkillModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillModels.swift; sourceTree = "<group>"; };
+		8AF77E5B6EBD4F3DFF457EBA /* GameCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCatalog.swift; sourceTree = "<group>"; };
+		8B7AE120BB498504AC224BEF /* ShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopView.swift; sourceTree = "<group>"; };
+		A8C43C7976692E654D5AD6E5 /* Archero2iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Archero2iOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AD882275735928889BE37AF1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C7E594AA3A88B08C35422436 /* GameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameStore.swift; sourceTree = "<group>"; };
+		D3CD98772460ABF20381F13B /* SpriteTextureFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpriteTextureFactory.swift; sourceTree = "<group>"; };
+		DEBB7DCF76BA0ECEC7D8B4D6 /* GameEnums.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameEnums.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		12502B472606D3317221F805 /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				23EF10A12695F05272D9A910 /* ArcheroCombatScene.swift */,
+				282800C35D609AF80DBAC164 /* CombatTypes.swift */,
+				D3CD98772460ABF20381F13B /* SpriteTextureFactory.swift */,
+			);
+			path = Engine;
+			sourceTree = "<group>";
+		};
+		140F011ED8E3974FF1809454 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				55074D3E71CD4BC9867626F7 /* Archero2App.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		30AFBA614F5D05BC601D2353 = {
+			isa = PBXGroup;
+			children = (
+				AB2EC1A4E4607B206A3BAF96 /* Resources */,
+				40553B845B7273A62C3B1E3A /* Sources */,
+				70023E2DC8997211EABAC41A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3363D266B7DD4DF56B1539C4 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				528DE735E95E79EF639B382F /* Theme.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		40553B845B7273A62C3B1E3A /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				140F011ED8E3974FF1809454 /* App */,
+				FBD3C57873D354A46718AE54 /* Audio */,
+				3363D266B7DD4DF56B1539C4 /* Components */,
+				CB0C624DCDE9D80DA849C31C /* Data */,
+				12502B472606D3317221F805 /* Engine */,
+				E8FCABC392FCD3ED84051177 /* Models */,
+				F5F7ED8512D9195F419F1745 /* Views */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		70023E2DC8997211EABAC41A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A8C43C7976692E654D5AD6E5 /* Archero2iOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AB2EC1A4E4607B206A3BAF96 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				AD882275735928889BE37AF1 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		CB0C624DCDE9D80DA849C31C /* Data */ = {
+			isa = PBXGroup;
+			children = (
+				8AF77E5B6EBD4F3DFF457EBA /* GameCatalog.swift */,
+			);
+			path = Data;
+			sourceTree = "<group>";
+		};
+		E8FCABC392FCD3ED84051177 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				DEBB7DCF76BA0ECEC7D8B4D6 /* GameEnums.swift */,
+				C7E594AA3A88B08C35422436 /* GameStore.swift */,
+				5047B7A6015760B0A23E3909 /* MetaModels.swift */,
+				7B092549D16663DC7DEBC321 /* SkillModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		F5F7ED8512D9195F419F1745 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				6F20E9DE1B9C7A5C6516D206 /* BattleHubView.swift */,
+				73CB8FDA830C16304ACDD5FA /* CombatContainerView.swift */,
+				629807CF916E40F19F855A9F /* EquipmentView.swift */,
+				6CFA6DA158D561E92D320D2A /* MainTabView.swift */,
+				20BE3AE8AB1BA69ACDE5EACF /* ProgressionView.swift */,
+				5219AA593A731B04065DF0E2 /* RuneRuinsView.swift */,
+				58D2A87E667AECB67332F3BE /* RunesView.swift */,
+				8B7AE120BB498504AC224BEF /* ShopView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		FBD3C57873D354A46718AE54 /* Audio */ = {
+			isa = PBXGroup;
+			children = (
+				1525612BDF46E612C43FE9B3 /* SoundManager.swift */,
+			);
+			path = Audio;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		2E1083DEB017E40CA4EBD42A /* Archero2iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3B55C2A41CF8908CEB014BC5 /* Build configuration list for PBXNativeTarget "Archero2iOS" */;
+			buildPhases = (
+				9A7BB064D3AABFE43FF065CA /* Sources */,
+				A131AAAD7F46021F7DD6FAB7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Archero2iOS;
+			packageProductDependencies = (
+			);
+			productName = Archero2iOS;
+			productReference = A8C43C7976692E654D5AD6E5 /* Archero2iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E766BF7798D1270FE25803F2 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 7A8FA790ADBB96E28A12F596 /* Build configuration list for PBXProject "Archero2iOS" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 30AFBA614F5D05BC601D2353;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 70023E2DC8997211EABAC41A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				2E1083DEB017E40CA4EBD42A /* Archero2iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A131AAAD7F46021F7DD6FAB7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6FAB07F1A9E763741FB64429 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9A7BB064D3AABFE43FF065CA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7EFFF15677DACBFD202BB3E3 /* Archero2App.swift in Sources */,
+				95555C77087C0E4D7486B096 /* ArcheroCombatScene.swift in Sources */,
+				3296A014EA3394D3EB3107EC /* BattleHubView.swift in Sources */,
+				73E98A83C085BB97CAB90041 /* CombatContainerView.swift in Sources */,
+				867828D9796A86FD6B776F40 /* CombatTypes.swift in Sources */,
+				4EDB3E8CCE6AA268C4B0BB37 /* EquipmentView.swift in Sources */,
+				BC9049B49BA6C22A14367EAE /* GameCatalog.swift in Sources */,
+				A161FD455A6266DB5F9634BF /* GameEnums.swift in Sources */,
+				0619C8C028DA0E5F3BC28EFC /* GameStore.swift in Sources */,
+				79FC8C061AEEB7649601BCEA /* MainTabView.swift in Sources */,
+				DCB63C1E3ECD92E93E1EC91B /* MetaModels.swift in Sources */,
+				C222BDD3EC5D7F45B208EA98 /* ProgressionView.swift in Sources */,
+				3B225733A0E907A54697798C /* RuneRuinsView.swift in Sources */,
+				C2F1AE32EFDA2A990910E24A /* RunesView.swift in Sources */,
+				1E3A41F2F12FF4224B5BE97E /* ShopView.swift in Sources */,
+				7977DCF1DEA4A56DB45D8969 /* SkillModels.swift in Sources */,
+				8E7AA46020AE6EB1ED195480 /* SoundManager.swift in Sources */,
+				27CCC0ED97749019E6EDC1E6 /* SpriteTextureFactory.swift in Sources */,
+				7404ACA5A41E20B5885E157E /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1D07DD441EC3BD6111943852 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.custom.archero2;
+				PRODUCT_NAME = Archero2;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		2DF827A6E24FA2DE7CD57A88 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "弓箭传说2";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 2.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		59F43FD18FD8F69565A533B0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.custom.archero2;
+				PRODUCT_NAME = Archero2;
+				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BE9466F3DFE80AE087DB5985 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "弓箭传说2";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UIViewControllerBasedStatusBarAppearance = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 2.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.10;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3B55C2A41CF8908CEB014BC5 /* Build configuration list for PBXNativeTarget "Archero2iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				59F43FD18FD8F69565A533B0 /* Debug */,
+				1D07DD441EC3BD6111943852 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7A8FA790ADBB96E28A12F596 /* Build configuration list for PBXProject "Archero2iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BE9466F3DFE80AE087DB5985 /* Debug */,
+				2DF827A6E24FA2DE7CD57A88 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = E766BF7798D1270FE25803F2 /* Project object */;
+}

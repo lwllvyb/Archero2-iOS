@@ -1,0 +1,4 @@
+.DS_Store
+Archero2iOS/build/
+DerivedData/
+*.xcuserdata
