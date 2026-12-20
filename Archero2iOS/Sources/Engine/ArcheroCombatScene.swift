@@ -7,8 +7,11 @@ final class ArcheroCombatScene: SKScene {
     let hud: CombatHUDModel
     var onBattleFinished: ((Bool, Int, Int, Int, Int, Int, Int) -> Void)?
 
-    // MARK: - Arena Geometry
+    // MARK: - Arena Geometry & Camera Rig
     private var arenaRect: CGRect = .zero
+    private var safeTopInset: CGFloat = 0
+    private var safeBottomInset: CGFloat = 0
+    private let cameraPivotNode = SKNode()
     private let worldNode = SKNode()
     private let floorLayer = SKNode()
     private let telegraphLayer = SKNode()
@@ -17,9 +20,60 @@ final class ArcheroCombatScene: SKScene {
     private let fxLayer = SKNode()
     private let uiLayer = SKNode()
 
-    private var obstacleRects: [CGRect] = []
-    private var obstacleNodes: [SKNode] = []
+    private final class ArenaObstacle {
+        let id = UUID()
+        let kind: ObstacleKind
+        let rect: CGRect
+        let node: SKSpriteNode
+        var hp: Double
+        let maxHP: Double
+        var spikesActive: Bool = false
+        var cycleTimer: Double = 0
+        var damageTickCooldown: Double = 0
+
+        init(kind: ObstacleKind, rect: CGRect, node: SKSpriteNode, maxHP: Double = 100) {
+            self.kind = kind
+            self.rect = rect
+            self.node = node
+            self.hp = maxHP
+            self.maxHP = maxHP
+        }
+    }
+
+    private var obstacles: [ArenaObstacle] = []
+    private var reachableSpawnPoints: [CGPoint] = []
+    private let runTerrainSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
     private var portalNode: SKShapeNode?
+    private var portalPulseRing: SKShapeNode?
+
+    // MARK: - Game-Feel (Trauma Shake, Hit-Stop, Camera Look-Ahead & Accessibility)
+    private enum FeedbackTier {
+        case small
+        case medium
+        case large
+    }
+
+    private var runtimeShakeStrength: Double = 0.75
+    private var runtimeReduceFlashing: Bool = false
+    private var runtimeReduceCameraMotion: Bool = false
+
+    private var cameraTrauma: Double = 0
+    private var cameraShakeTime: Double = 0
+    private var cameraPanOffset: CGPoint = .zero
+    private var cameraZoomOffset: CGFloat = 0
+
+    // Single-owner real-time hit-stop (survives overlapping impacts, never locks input)
+    private var hitStopUntil: CFTimeInterval = 0
+    private var hitStopSlowScale: Double = 1.0
+
+    // WCAG 2.3.1 flash-rate limiter (<= 3 large screen flashes per 1s rolling window)
+    private var recentFlashTimes: [CFTimeInterval] = []
+
+    // MARK: - Object Pools (Particles & Damage Labels)
+    private var particlePool: [SKSpriteNode] = []
+    private var damageLabelPool: [SKLabelNode] = []
+    private let maxParticlePoolSize = 72
+    private let maxDamageLabelPoolSize = 28
 
     // MARK: - Player Entity & State
     private var playerNode: SKSpriteNode!
@@ -123,6 +177,10 @@ final class ArcheroCombatScene: SKScene {
         var vulnerableTimer: Double = 0
         var spriteAweTimer: Double = 0
         var hitFlashTimer: Double = 0
+        var knockbackVelocity: CGVector = .zero
+        var windupTimer: Double = 0
+        var isWindingUp: Bool = false
+        var pendingAttackAngle: CGFloat = 0
 
         init(
             archetype: EnemyArchetype,
@@ -274,9 +332,14 @@ final class ArcheroCombatScene: SKScene {
 
     // MARK: - Init
 
-    init(size: CGSize, config: BattleLaunchConfig, hud: CombatHUDModel) {
+    init(size: CGSize, config: BattleLaunchConfig, hud: CombatHUDModel, safeTopInset: CGFloat = 0, safeBottomInset: CGFloat = 0) {
         self.config = config
         self.hud = hud
+        self.safeTopInset = safeTopInset
+        self.safeBottomInset = safeBottomInset
+        self.runtimeShakeStrength = config.shakeStrength
+        self.runtimeReduceFlashing = config.reduceFlashing
+        self.runtimeReduceCameraMotion = config.reduceCameraMotion
         super.init(size: size)
         self.scaleMode = .resizeFill
     }
@@ -289,7 +352,11 @@ final class ArcheroCombatScene: SKScene {
 
     override func didMove(to view: SKView) {
         backgroundColor = UIColor(hexString: config.chapter.floorColorHex)
-        addChild(worldNode)
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        cameraPivotNode.position = center
+        worldNode.position = CGPoint(x: -center.x, y: -center.y)
+        addChild(cameraPivotNode)
+        cameraPivotNode.addChild(worldNode)
         worldNode.addChild(floorLayer)
         worldNode.addChild(telegraphLayer)
         worldNode.addChild(entityLayer)
@@ -297,6 +364,7 @@ final class ArcheroCombatScene: SKScene {
         worldNode.addChild(fxLayer)
         addChild(uiLayer)
 
+        prewarmObjectPools()
         setupArenaGeometry()
         setupModeRules()
         setupPlayer()
@@ -317,15 +385,36 @@ final class ArcheroCombatScene: SKScene {
         }
     }
 
+    override func willMove(from view: SKView) {
+        resetCameraAndHitStop()
+        super.willMove(from: view)
+    }
+
+    private func prewarmObjectPools() {
+        let particleTex = SpriteTextureFactory.shared.particleTexture()
+        for _ in 0..<24 {
+            let p = SKSpriteNode(texture: particleTex, size: CGSize(width: 8, height: 8))
+            p.zPosition = 32
+            p.isHidden = true
+            particlePool.append(p)
+        }
+        for _ in 0..<14 {
+            let lbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+            lbl.zPosition = 45
+            lbl.isHidden = true
+            damageLabelPool.append(lbl)
+        }
+    }
+
     private func setupArenaGeometry() {
         let padX: CGFloat = 20
-        let topInset: CGFloat = 158
-        let bottomInset: CGFloat = 56
+        let topInset: CGFloat = max(148, safeTopInset + 112)
+        let bottomInset: CGFloat = max(52, safeBottomInset + 36)
         arenaRect = CGRect(
             x: padX,
             y: bottomInset,
             width: max(280, size.width - padX * 2),
-            height: max(400, size.height - topInset - bottomInset)
+            height: max(380, size.height - topInset - bottomInset)
         )
         buildArenaFloor()
     }
@@ -335,14 +424,20 @@ final class ArcheroCombatScene: SKScene {
         let themeColor = UIColor(hexString: config.chapter.themeColorHex)
         let floorColor = UIColor(hexString: config.chapter.floorColorHex)
 
-        // Outer border frame
+        // Outer border frame with layered depth rim
+        let outerGlow = SKShapeNode(rect: arenaRect.insetBy(dx: -3, dy: -3), cornerRadius: 20)
+        outerGlow.fillColor = .clear
+        outerGlow.strokeColor = themeColor.withAlphaComponent(0.22)
+        outerGlow.lineWidth = 6
+        floorLayer.addChild(outerGlow)
+
         let border = SKShapeNode(rect: arenaRect, cornerRadius: 18)
         border.fillColor = floorColor
-        border.strokeColor = themeColor.withAlphaComponent(0.65)
-        border.lineWidth = 4
+        border.strokeColor = themeColor.withAlphaComponent(0.68)
+        border.lineWidth = 3.5
         floorLayer.addChild(border)
 
-        // Subtle tiled grid
+        // Subtle tiled grid (kept quiet so foreground projectiles/silhouettes pop cleanly)
         let tileSize: CGFloat = 46
         let path = CGMutablePath()
         var x = arenaRect.minX + tileSize
@@ -358,26 +453,67 @@ final class ArcheroCombatScene: SKScene {
             y += tileSize
         }
         let grid = SKShapeNode(path: path)
-        grid.strokeColor = themeColor.withAlphaComponent(0.11)
+        grid.strokeColor = themeColor.withAlphaComponent(0.10)
         grid.lineWidth = 1
         floorLayer.addChild(grid)
 
-        // Center arena emblem
+        // Center arena emblem (double concentric rune circle)
         let emblem = SKShapeNode(circleOfRadius: 56)
         emblem.position = CGPoint(x: arenaRect.midX, y: arenaRect.midY)
-        emblem.strokeColor = themeColor.withAlphaComponent(0.16)
+        emblem.strokeColor = themeColor.withAlphaComponent(0.15)
         emblem.lineWidth = 2
         floorLayer.addChild(emblem)
 
-        // Exit portal (for classic50 / skyTower)
+        let innerEmblem = SKShapeNode(circleOfRadius: 34)
+        innerEmblem.position = CGPoint(x: arenaRect.midX, y: arenaRect.midY)
+        innerEmblem.strokeColor = themeColor.withAlphaComponent(0.09)
+        innerEmblem.lineWidth = 1.2
+        floorLayer.addChild(innerEmblem)
+
+        // Subtle ambient chapter motes (low-opacity background atmosphere that never competes with pickups)
+        let moteTex = SpriteTextureFactory.shared.particleTexture()
+        for i in 0..<6 {
+            let mote = SKSpriteNode(texture: moteTex, size: CGSize(width: 10, height: 10))
+            mote.color = themeColor
+            mote.colorBlendFactor = 1.0
+            mote.alpha = 0.16
+            mote.zPosition = 2
+            mote.position = CGPoint(
+                x: arenaRect.minX + CGFloat(i + 1) * (arenaRect.width / 7.0),
+                y: CGFloat.random(in: (arenaRect.minY + 40)...(arenaRect.maxY - 40))
+            )
+            let driftUp = SKAction.moveBy(x: CGFloat.random(in: -18...18), y: 28, duration: Double.random(in: 2.8...4.4))
+            driftUp.timingMode = .easeInEaseOut
+            let driftDown = driftUp.reversed()
+            let pulse = SKAction.sequence([
+                SKAction.fadeAlpha(to: 0.24, duration: 1.8),
+                SKAction.fadeAlpha(to: 0.08, duration: 1.8)
+            ])
+            mote.run(SKAction.repeatForever(SKAction.group([
+                SKAction.sequence([driftUp, driftDown]),
+                pulse
+            ])))
+            floorLayer.addChild(mote)
+        }
+
+        // Exit portal (for classic50 / skyTower) with animated energy ring when active
         let portal = SKShapeNode(rectOf: CGSize(width: 78, height: 20), cornerRadius: 10)
         portal.position = CGPoint(x: arenaRect.midX, y: arenaRect.maxY - 12)
-        portal.fillColor = themeColor.withAlphaComponent(0.25)
+        portal.fillColor = themeColor.withAlphaComponent(0.28)
         portal.strokeColor = themeColor
         portal.lineWidth = 2.5
         portal.alpha = 0.25
         floorLayer.addChild(portal)
         self.portalNode = portal
+
+        let pulseRing = SKShapeNode(rectOf: CGSize(width: 86, height: 26), cornerRadius: 13)
+        pulseRing.position = portal.position
+        pulseRing.fillColor = .clear
+        pulseRing.strokeColor = UIColor(red: 0.32, green: 0.96, blue: 0.72, alpha: 0.85)
+        pulseRing.lineWidth = 2.0
+        pulseRing.alpha = 0
+        floorLayer.addChild(pulseRing)
+        self.portalPulseRing = pulseRing
     }
 
     private func setupModeRules() {
@@ -496,7 +632,23 @@ final class ArcheroCombatScene: SKScene {
 
     func setPausedByUI(_ paused: Bool) {
         isSimulationPaused = paused
+        if paused {
+            hitStopUntil = 0
+            hitStopSlowScale = 1.0
+        }
         DispatchQueue.main.async { self.hud.isPaused = paused }
+    }
+
+    func applyRuntimeSettings(shakeStrength: Double, reduceFlashing: Bool, reduceCameraMotion: Bool) {
+        runtimeShakeStrength = min(1.0, max(0.0, shakeStrength))
+        runtimeReduceFlashing = reduceFlashing
+        runtimeReduceCameraMotion = reduceCameraMotion
+        if reduceCameraMotion {
+            cameraPanOffset = .zero
+            cameraZoomOffset = 0
+            cameraPivotNode.zRotation = 0
+            cameraPivotNode.setScale(1.0)
+        }
     }
 
     func toggleAutoBattle() {
@@ -559,12 +711,28 @@ final class ArcheroCombatScene: SKScene {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = joystickTouch, touches.contains(touch) else { return }
         let loc = touch.location(in: self)
-        let dx = loc.x - joystickOrigin.x
-        let dy = loc.y - joystickOrigin.y
-        let dist = hypot(dx, dy)
-        let maxR: CGFloat = 46
+        var dx = loc.x - joystickOrigin.x
+        var dy = loc.y - joystickOrigin.y
+        var dist = hypot(dx, dy)
+        let deadzone: CGFloat = 8.0
+        let maxR: CGFloat = 46.0
+        let followThreshold: CGFloat = maxR * 1.35
 
-        if dist < 8 {
+        // Gentle dynamic joystick anchor follow so thumb repositioning mid-dodge never loses travel
+        if dist > followThreshold {
+            let excess = dist - followThreshold
+            let nx = dx / dist
+            let ny = dy / dist
+            joystickOrigin.x += nx * excess * 0.65
+            joystickOrigin.y += ny * excess * 0.65
+            joystickBaseNode.position = joystickOrigin
+            dx = loc.x - joystickOrigin.x
+            dy = loc.y - joystickOrigin.y
+            dist = hypot(dx, dy)
+        }
+
+        // Radial deadzone with smooth rescaling from 0 at deadzone edge + response curve (1.15)
+        if dist <= deadzone {
             moveVector = .zero
             isMoving = false
             joystickKnobNode.position = joystickOrigin
@@ -573,8 +741,9 @@ final class ArcheroCombatScene: SKScene {
             let nx = dx / dist
             let ny = dy / dist
             joystickKnobNode.position = CGPoint(x: joystickOrigin.x + nx * clamped, y: joystickOrigin.y + ny * clamped)
-            let speedRatio = clamped / maxR
-            moveVector = CGVector(dx: nx * speedRatio, dy: ny * speedRatio)
+            let linearRatio = min(1.0, (dist - deadzone) / (maxR - deadzone))
+            let curvedSpeed = pow(linearRatio, 1.15)
+            moveVector = CGVector(dx: nx * curvedSpeed, dy: ny * curvedSpeed)
             isMoving = true
             facingAngle = atan2(ny, nx)
             standStrongStacks = 0
@@ -609,12 +778,23 @@ final class ArcheroCombatScene: SKScene {
         let rawDT = min(0.05, max(0.001, currentTime - lastUpdateTime))
         lastUpdateTime = currentTime
 
+        // Real-time camera trauma decay & hit-stop deadline ALWAYS run on wall time, never frozen by hit-stop
+        let wallNow = CACurrentMediaTime()
+        if hitStopUntil > 0 && wallNow >= hitStopUntil {
+            hitStopUntil = 0
+            hitStopSlowScale = 1.0
+        }
+        updateCameraRig(realDT: rawDT)
+
         guard !isSimulationPaused, !battleEnded else { return }
+
+        let activeTimeScale = (hitStopUntil > 0) ? hitStopSlowScale : 1.0
+        let simDT = rawDT * activeTimeScale
 
         // Support 1x/2x/3x speed cleanly via sub-stepping
         let steps = Int(simulationSpeed)
         for _ in 0..<max(1, steps) {
-            stepSimulation(dt: rawDT)
+            stepSimulation(dt: simDT)
             if battleEnded || isSimulationPaused { break }
         }
 
@@ -662,7 +842,8 @@ final class ArcheroCombatScene: SKScene {
         updateSprites(dt: dt)
         updateFlamePatches(dt: dt)
 
-        // Enemies & Projectiles & Drops
+        // Enemies & Projectiles & Drops & Interactive Terrain
+        updateObstacles(dt: dt)
         updateEnemies(dt: dt)
         updateProjectiles(dt: dt)
         updateDrops(dt: dt)
@@ -787,9 +968,9 @@ final class ArcheroCombatScene: SKScene {
         nextPos.x = max(arenaRect.minX + r, min(arenaRect.maxX - r, nextPos.x))
         nextPos.y = max(arenaRect.minY + r, min(arenaRect.maxY - r, nextPos.y))
 
-        // Resolve obstacle collision
-        for rect in obstacleRects {
-            let expanded = rect.insetBy(dx: -r, dy: -r)
+        // Resolve obstacle collision (stone, brick walls, water/moats, barrels block movement; spikes are walkable)
+        for obs in obstacles where obs.kind.blocksGroundMovement {
+            let expanded = obs.rect.insetBy(dx: -r, dy: -r)
             if expanded.contains(nextPos) {
                 let tryX = CGPoint(x: nextPos.x, y: playerNode.position.y)
                 let tryY = CGPoint(x: playerNode.position.x, y: nextPos.y)
@@ -816,7 +997,9 @@ final class ArcheroCombatScene: SKScene {
     }
 
     private func updatePlayerVisuals() {
-        playerNode.setScale(CGFloat(modifiers.sizeScale))
+        if playerNode.action(forKey: "recoilPop") == nil && playerNode.action(forKey: "squashPop") == nil {
+            playerNode.setScale(CGFloat(modifiers.sizeScale))
+        }
         playerNode.zRotation = facingAngle - .pi / 2
         shieldRingNode.isHidden = shieldStacks <= 0 && invincibilityTimer <= 0
         if invincibilityTimer > 0 {
@@ -925,12 +1108,22 @@ final class ArcheroCombatScene: SKScene {
         case .claws: SoundManager.shared.play(.shootClaw)
         }
 
-        // Recoil bounce
-        let kick = SKAction.sequence([
-            SKAction.scale(to: CGFloat(modifiers.sizeScale) * 1.12, duration: 0.04),
-            SKAction.scale(to: CGFloat(modifiers.sizeScale), duration: 0.06)
-        ])
-        playerNode.run(kick)
+        // Eased squash-and-stretch recoil bounce (restores cleanly to modifiers.sizeScale)
+        let baseScale = CGFloat(modifiers.sizeScale)
+        playerNode.removeAction(forKey: "recoilPop")
+        let stretch = SKAction.scaleX(to: baseScale * 0.90, y: baseScale * 1.14, duration: 0.035)
+        stretch.timingMode = .easeOut
+        let settle = SKAction.scaleX(to: baseScale, y: baseScale, duration: 0.085)
+        settle.timingMode = .easeOut
+        playerNode.run(SKAction.sequence([stretch, settle]), withKey: "recoilPop")
+
+        // Subtle directional muzzle flash spark
+        let muzzlePos = CGPoint(
+            x: playerNode.position.x + cos(aimAngle) * 22,
+            y: playerNode.position.y + sin(aimAngle) * 22
+        )
+        let muzzleColor: UIColor = archetype == .beamStaff ? .cyan : (archetype == .claws ? .orange : .yellow)
+        spawnPooledBurst(at: muzzlePos, count: 2, color: muzzleColor, speedRange: 30...75, baseSize: 6, duration: 0.12, directionAngle: aimAngle, spread: 0.5)
 
         // Assemble firing angles (Front, Diagonal, Rear)
         var spawnSpecs: [(angle: CGFloat, lateralOffset: CGFloat)] = []
@@ -1601,6 +1794,16 @@ final class ArcheroCombatScene: SKScene {
                 }
             }
 
+            // Exponentially damped knockback impulse (game-feel + physics stability)
+            if abs(e.knockbackVelocity.dx) > 1 || abs(e.knockbackVelocity.dy) > 1 {
+                moveEnemy(e, dx: e.knockbackVelocity.dx * CGFloat(dt), dy: e.knockbackVelocity.dy * CGFloat(dt))
+                let decay = CGFloat(exp(-14.0 * dt))
+                e.knockbackVelocity.dx *= decay
+                e.knockbackVelocity.dy *= decay
+            } else {
+                e.knockbackVelocity = .zero
+            }
+
             // Status Effect DoTs
             e.vulnerableTimer = max(0, e.vulnerableTimer - dt)
             e.spriteAweTimer = max(0, e.spriteAweTimer - dt)
@@ -1651,39 +1854,85 @@ final class ArcheroCombatScene: SKScene {
             let dy = playerNode.position.y - e.node.position.y
             let d = max(1, distToPlayer)
 
-            // Movement & Attack by Archetype
+            // Soft neighbor separation so mobs fan out instead of stacking onto one pixel (game-ai)
+            var sepX: CGFloat = 0
+            var sepY: CGFloat = 0
+            if !e.isBoss && e.archetype != .turretPlant {
+                let minSep: CGFloat = e.radius * 2.05
+                let minSepSq = minSep * minSep
+                for other in enemies where other.id != e.id && other.hp > 0 {
+                    let ox = e.node.position.x - other.node.position.x
+                    let oy = e.node.position.y - other.node.position.y
+                    let dSq = ox * ox + oy * oy
+                    if dSq > 0.01 && dSq < minSepSq {
+                        let dLen = sqrt(dSq)
+                        let push = (minSep - dLen) / minSep
+                        sepX += (ox / dLen) * push * 88 * CGFloat(dt)
+                        sepY += (oy / dLen) * push * 88 * CGFloat(dt)
+                    }
+                }
+            }
+
+            // Movement & Attack by Archetype (with anticipation telegraph for ranged enemies)
             e.aiTimer -= dt
             switch e.archetype {
             case .slimeRusher, .batSwarm, .bomberImp:
                 let spd = e.moveSpeed * slowFactor * modSpeed
-                moveEnemy(e, dx: (dx / d) * spd * CGFloat(dt), dy: (dy / d) * spd * CGFloat(dt))
+                moveEnemy(e, dx: (dx / d) * spd * CGFloat(dt) + sepX, dy: (dy / d) * spd * CGFloat(dt) + sepY)
 
             case .skeletonArcher, .fireMage:
-                if distToPlayer > 180 {
-                    let spd = e.moveSpeed * slowFactor * modSpeed
-                    moveEnemy(e, dx: (dx / d) * spd * CGFloat(dt), dy: (dy / d) * spd * CGFloat(dt))
-                }
-                if e.aiTimer <= 0 {
-                    e.aiTimer = e.archetype == .skeletonArcher ? 2.1 : 2.5
-                    let baseA = atan2(dy, dx)
-                    if e.archetype == .skeletonArcher {
-                        spawnEnemyProjectile(from: e.node.position, angle: baseA, speed: 245, damage: e.contactDamage, color: .red)
-                    } else {
-                        for spread in [-0.28, 0.0, 0.28] {
-                            spawnEnemyProjectile(from: e.node.position, angle: baseA + CGFloat(spread), speed: 225, damage: e.contactDamage, color: .orange)
+                if e.isWindingUp {
+                    e.windupTimer -= dt
+                    if e.windupTimer <= 0 {
+                        e.isWindingUp = false
+                        e.node.colorBlendFactor = e.freezeTimer > 0 ? 0.55 : 0.0
+                        let baseA = e.pendingAttackAngle
+                        if e.archetype == .skeletonArcher {
+                            spawnEnemyProjectile(from: e.node.position, angle: baseA, speed: 245, damage: e.contactDamage, color: .red)
+                        } else {
+                            for spread in [-0.28, 0.0, 0.28] {
+                                spawnEnemyProjectile(from: e.node.position, angle: baseA + CGFloat(spread), speed: 225, damage: e.contactDamage, color: .orange)
+                            }
                         }
+                    }
+                } else {
+                    if distToPlayer > 180 {
+                        let spd = e.moveSpeed * slowFactor * modSpeed
+                        moveEnemy(e, dx: (dx / d) * spd * CGFloat(dt) + sepX, dy: (dy / d) * spd * CGFloat(dt) + sepY)
+                    } else if abs(sepX) > 0.01 || abs(sepY) > 0.01 {
+                        moveEnemy(e, dx: sepX, dy: sepY)
+                    }
+                    if e.aiTimer <= 0 {
+                        e.aiTimer = e.archetype == .skeletonArcher ? 2.15 : 2.55
+                        e.isWindingUp = true
+                        e.windupTimer = 0.22
+                        e.pendingAttackAngle = atan2(dy, dx)
+                        e.node.color = .yellow
+                        e.node.colorBlendFactor = runtimeReduceFlashing ? 0.25 : 0.55
+                        popNodeScale(e.node, sx: 1.16, sy: 0.86, duration: 0.20)
                     }
                 }
 
             case .stoneGolem:
                 let spd = e.moveSpeed * slowFactor * modSpeed
-                moveEnemy(e, dx: (dx / d) * spd * CGFloat(dt), dy: (dy / d) * spd * CGFloat(dt))
-                if e.aiTimer <= 0 {
-                    e.aiTimer = 3.2
-                    for k in 0..<6 {
-                        let a = CGFloat(k) * (.pi / 3)
-                        spawnEnemyProjectile(from: e.node.position, angle: a, speed: 185, damage: e.contactDamage, color: .orange)
+                moveEnemy(e, dx: (dx / d) * spd * CGFloat(dt) + sepX, dy: (dy / d) * spd * CGFloat(dt) + sepY)
+                if e.isWindingUp {
+                    e.windupTimer -= dt
+                    if e.windupTimer <= 0 {
+                        e.isWindingUp = false
+                        e.node.colorBlendFactor = e.freezeTimer > 0 ? 0.55 : 0.0
+                        for k in 0..<6 {
+                            let a = CGFloat(k) * (.pi / 3)
+                            spawnEnemyProjectile(from: e.node.position, angle: a, speed: 185, damage: e.contactDamage, color: .orange)
+                        }
                     }
+                } else if e.aiTimer <= 0 {
+                    e.aiTimer = 3.2
+                    e.isWindingUp = true
+                    e.windupTimer = 0.26
+                    e.node.color = .orange
+                    e.node.colorBlendFactor = runtimeReduceFlashing ? 0.25 : 0.55
+                    popNodeScale(e.node, sx: 1.22, sy: 0.82, duration: 0.24)
                 }
 
             case .turretPlant:
@@ -1691,13 +1940,15 @@ final class ArcheroCombatScene: SKScene {
                     e.aiTimer = 1.9
                     e.phaseCounter += 1
                     let rot = CGFloat(e.phaseCounter) * 0.4
+                    popNodeScale(e.node, sx: 1.18, sy: 0.88, duration: 0.14)
                     for k in 0..<4 {
                         let a = rot + CGFloat(k) * (.pi / 2)
                         spawnEnemyProjectile(from: e.node.position, angle: a, speed: 215, damage: e.contactDamage, color: .magenta)
                     }
                 }
 
-            case .bossTroll, .bossNecromancer, .bossInferno, .bossFrostWyrm, .bossVoidAngel:
+            case .bossTroll, .bossNecromancer, .bossInferno, .bossFrostWyrm, .bossVoidAngel,
+                 .bossHydra, .bossStormTitan, .bossCrimsonLord:
                 updateBossAI(e, dx: dx, dy: dy, dist: d, dt: dt, slowFactor: slowFactor)
             }
 
@@ -1743,40 +1994,65 @@ final class ArcheroCombatScene: SKScene {
             switch phase {
             case 0:
                 // Telegraph aimed burst
-                boss.aiTimer = 2.2
+                boss.aiTimer = 2.15
                 showLaserTelegraph(from: boss.node.position, angle: baseA, length: 340) { [weak self] in
                     guard let self, boss.hp > 0, !self.battleEnded else { return }
-                    let fan = boss.archetype == .bossFrostWyrm ? 7 : 5
+                    let fan: Int
+                    let boltColor: UIColor
+                    switch boss.archetype {
+                    case .bossFrostWyrm: fan = 7; boltColor = .cyan
+                    case .bossHydra: fan = 7; boltColor = .systemTeal
+                    case .bossStormTitan: fan = 6; boltColor = .systemYellow
+                    case .bossCrimsonLord: fan = 8; boltColor = .systemPink
+                    default: fan = 5; boltColor = .red
+                    }
                     for i in 0..<fan {
-                        let a = baseA + (CGFloat(i) - CGFloat(fan - 1) / 2.0) * 0.19
-                        self.spawnEnemyProjectile(from: boss.node.position, angle: a, speed: 270, damage: boss.contactDamage, color: .red)
+                        let a = baseA + (CGFloat(i) - CGFloat(fan - 1) / 2.0) * 0.17
+                        self.spawnEnemyProjectile(from: boss.node.position, angle: a, speed: 275, damage: boss.contactDamage, color: boltColor)
                     }
                 }
             case 1:
                 // Radial bullet-hell ring
-                boss.aiTimer = 2.4
-                let ringCount = boss.archetype == .bossVoidAngel ? 14 : 10
+                boss.aiTimer = 2.35
+                let ringCount: Int
+                let ringColor: UIColor
+                switch boss.archetype {
+                case .bossVoidAngel, .bossCrimsonLord: ringCount = 14; ringColor = .magenta
+                case .bossHydra: ringCount = 12; ringColor = .cyan
+                case .bossStormTitan: ringCount = 12; ringColor = .yellow
+                default: ringCount = 10; ringColor = .magenta
+                }
                 let offset = CGFloat(boss.phaseCounter) * 0.25
                 for k in 0..<ringCount {
                     let a = offset + (CGFloat(k) / CGFloat(ringCount)) * (.pi * 2)
-                    spawnEnemyProjectile(from: boss.node.position, angle: a, speed: 205, damage: boss.contactDamage * 0.9, color: .magenta)
+                    spawnEnemyProjectile(from: boss.node.position, angle: a, speed: 205, damage: boss.contactDamage * 0.9, color: ringColor)
                 }
             default:
-                // Targeted AoE Slam / Meteor Volley with Red Warning Circle!
+                // Targeted AoE Slam / Meteor Volley with expanding timing fill cue (game-visuals + roguelike fairness)
                 boss.aiTimer = 2.6
                 let targetPt = playerNode.position
                 let warn = SKShapeNode(circleOfRadius: 56)
                 warn.position = targetPt
-                warn.strokeColor = .red
-                warn.fillColor = UIColor.red.withAlphaComponent(0.22)
+                warn.strokeColor = UIColor.red.withAlphaComponent(0.95)
+                warn.fillColor = UIColor.red.withAlphaComponent(0.14)
                 warn.lineWidth = 2.5
                 telegraphLayer.addChild(warn)
+
+                let fillRing = SKShapeNode(circleOfRadius: 56)
+                fillRing.fillColor = UIColor.red.withAlphaComponent(0.38)
+                fillRing.strokeColor = .clear
+                fillRing.setScale(0.12)
+                warn.addChild(fillRing)
+                let expand = SKAction.scale(to: 1.0, duration: 0.65)
+                expand.timingMode = .easeIn
+                fillRing.run(expand)
+
                 warn.run(SKAction.sequence([
                     SKAction.wait(forDuration: 0.65),
                     SKAction.run { [weak self] in
                         guard let self, boss.hp > 0, !self.battleEnded else { return }
                         SoundManager.shared.play(.explosion)
-                        self.shakeCamera(intensity: 6)
+                        self.triggerFeedback(.large, at: targetPt, color: .orange, allowHitStop: false)
                         let d = hypot(self.playerNode.position.x - targetPt.x, self.playerNode.position.y - targetPt.y)
                         if d <= 60 {
                             self.damagePlayer(amount: boss.contactDamage * 1.25)
@@ -1793,20 +2069,46 @@ final class ArcheroCombatScene: SKScene {
         path.move(to: origin)
         path.addLine(to: CGPoint(x: origin.x + cos(angle) * length, y: origin.y + sin(angle) * length))
         let line = SKShapeNode(path: path)
-        line.strokeColor = UIColor.red.withAlphaComponent(0.65)
-        line.lineWidth = 3
+        line.strokeColor = UIColor.red.withAlphaComponent(0.55)
+        line.lineWidth = 2.5
         telegraphLayer.addChild(line)
+        let pulse = SKAction.sequence([
+            SKAction.fadeAlpha(to: 1.0, duration: 0.14),
+            SKAction.fadeAlpha(to: 0.45, duration: 0.14),
+            SKAction.fadeAlpha(to: 1.0, duration: 0.14)
+        ])
         line.run(SKAction.sequence([
-            SKAction.wait(forDuration: 0.42),
+            pulse,
             SKAction.run(completion),
             SKAction.removeFromParent()
         ]))
     }
 
     private func moveEnemy(_ e: EnemyEntity, dx: CGFloat, dy: CGFloat) {
-        let nx = max(arenaRect.minX + e.radius, min(arenaRect.maxX - e.radius, e.node.position.x + dx))
-        let ny = max(arenaRect.minY + e.radius, min(arenaRect.maxY - e.radius, e.node.position.y + dy))
-        e.node.position = CGPoint(x: nx, y: ny)
+        let cur = e.node.position
+        var nextPos = CGPoint(
+            x: max(arenaRect.minX + e.radius, min(arenaRect.maxX - e.radius, cur.x + dx)),
+            y: max(arenaRect.minY + e.radius, min(arenaRect.maxY - e.radius, cur.y + dy))
+        )
+
+        // Obstacle-aware steering with wall slide (flying bats pass over water & stone; grounded mobs steer around)
+        if e.archetype != .batSwarm && !e.isBoss {
+            for obs in obstacles where obs.kind.blocksGroundMovement {
+                let expanded = obs.rect.insetBy(dx: -e.radius, dy: -e.radius)
+                if expanded.contains(nextPos) {
+                    let tryX = CGPoint(x: nextPos.x, y: cur.y)
+                    let tryY = CGPoint(x: cur.x, y: nextPos.y)
+                    if !expanded.contains(tryX) {
+                        nextPos = tryX
+                    } else if !expanded.contains(tryY) {
+                        nextPos = tryY
+                    } else {
+                        nextPos = cur
+                    }
+                }
+            }
+        }
+        e.node.position = nextPos
     }
 
     private func spawnEnemyProjectile(from pos: CGPoint, angle: CGFloat, speed: CGFloat, damage: Double, color: UIColor) {
@@ -1893,19 +2195,36 @@ final class ArcheroCombatScene: SKScene {
                 }
             }
 
-            // Obstacle Collision
+            // Obstacle Collision (only stone, brick walls, and barrels block bullets — water & spikes let bullets fly over!)
             if !p.wallPiercing {
                 var hitWall = false
-                for rect in obstacleRects where rect.contains(p.node.position) {
+                var hitBarrel: ArenaObstacle?
+                for obs in obstacles where obs.kind.blocksProjectiles && obs.rect.contains(p.node.position) {
+                    if obs.kind == .barrel && p.isPlayer {
+                        hitBarrel = obs
+                        hitWall = true
+                        break
+                    }
                     if p.wallBouncesLeft > 0 {
                         p.wallBouncesLeft -= 1
-                        p.velocity.dx = -p.velocity.dx
-                        p.velocity.dy = -p.velocity.dy
+                        // Reflect along the closer face axis for crisp wall-bounce feel
+                        let dxEdge = min(abs(p.node.position.x - obs.rect.minX), abs(p.node.position.x - obs.rect.maxX))
+                        let dyEdge = min(abs(p.node.position.y - obs.rect.minY), abs(p.node.position.y - obs.rect.maxY))
+                        if dxEdge < dyEdge {
+                            p.velocity.dx = -p.velocity.dx
+                        } else {
+                            p.velocity.dy = -p.velocity.dy
+                        }
                         p.node.zRotation = atan2(p.velocity.dy, p.velocity.dx) - .pi / 2
+                        spawnPooledBurst(at: p.node.position, count: 4, color: .white, speedRange: 45...95, baseSize: 6, duration: 0.16, directionAngle: nil, spread: .pi * 2)
                     } else {
                         hitWall = true
+                        spawnPooledBurst(at: p.node.position, count: 3, color: UIColor(white: 0.85, alpha: 0.9), speedRange: 35...80, baseSize: 5, duration: 0.14, directionAngle: nil, spread: .pi * 2)
                     }
                     break
+                }
+                if let barrel = hitBarrel {
+                    damageBarrel(barrel, amount: max(1, p.damage))
                 }
                 if hitWall {
                     p.node.removeFromParent()
@@ -1938,7 +2257,7 @@ final class ArcheroCombatScene: SKScene {
                             hitDMG *= (1.0 + min(0.40, Double(travel / 320.0) * 0.40))
                         }
 
-                        applyDamage(to: enemy, amount: hitDMG, isCrit: p.isCrit, element: p.elements.first ?? .none)
+                        applyDamage(to: enemy, amount: hitDMG, isCrit: p.isCrit, element: p.elements.first ?? .none, hitDirection: p.velocity)
                         for extraElem in p.elements.dropFirst() {
                             applyElementEffect(to: enemy, element: extraElem)
                         }
@@ -2045,9 +2364,9 @@ final class ArcheroCombatScene: SKScene {
 
     // MARK: - Damage, Elements, Death & Drops
 
-    private func applyDamage(to enemy: EnemyEntity, amount: Double, isCrit: Bool, element: ElementType) {
+    private func applyDamage(to enemy: EnemyEntity, amount: Double, isCrit: Bool, element: ElementType, hitDirection: CGVector = .zero) {
         let color: UIColor = isCrit ? UIColor(red: 1.0, green: 0.86, blue: 0.14, alpha: 1) : (element == .none ? .white : UIColor(element.color))
-        applyRawDamage(to: enemy, amount: amount, color: color, isCrit: isCrit)
+        applyRawDamage(to: enemy, amount: amount, color: color, isCrit: isCrit, hitDirection: hitDirection)
         if element != .none && enemy.hp > 0 {
             applyElementEffect(to: enemy, element: element)
         }
@@ -2091,17 +2410,46 @@ final class ArcheroCombatScene: SKScene {
         }
     }
 
-    private func applyRawDamage(to enemy: EnemyEntity, amount: Double, color: UIColor, isCrit: Bool) {
+    private func applyRawDamage(to enemy: EnemyEntity, amount: Double, color: UIColor, isCrit: Bool, hitDirection: CGVector = .zero) {
         guard enemy.hp > 0 else { return }
         let finalDMG = max(1, amount)
         enemy.hp -= finalDMG
         totalDamageDealt += finalDMG
 
-        // Hit flash
-        enemy.node.color = .white
-        enemy.node.colorBlendFactor = 0.72
-        enemy.hitFlashTimer = 0.08
+        // Hit flash (respects reduceFlashing accessibility toggle)
+        if runtimeReduceFlashing {
+            enemy.node.color = UIColor(red: 1.0, green: 0.65, blue: 0.35, alpha: 1.0)
+            enemy.node.colorBlendFactor = 0.32
+        } else {
+            enemy.node.color = .white
+            enemy.node.colorBlendFactor = isCrit ? 0.82 : 0.68
+        }
+        enemy.hitFlashTimer = 0.075
         SoundManager.shared.play(isCrit ? .critHit : .hitEnemy)
+
+        // Eased squash-and-stretch impact pop (visual only; collision radius untouched)
+        popNodeScale(enemy.node, sx: isCrit ? 1.24 : 1.14, sy: isCrit ? 0.80 : 0.88, duration: 0.13)
+
+        // Directional knockback impulse on non-boss enemies
+        if !enemy.isBoss && enemy.archetype != .turretPlant {
+            let dirLen = hypot(hitDirection.dx, hitDirection.dy)
+            if dirLen > 0.1 {
+                let impulse: CGFloat = isCrit ? 170 : 105
+                enemy.knockbackVelocity = CGVector(
+                    dx: (hitDirection.dx / dirLen) * impulse,
+                    dy: (hitDirection.dy / dirLen) * impulse
+                )
+            }
+        }
+
+        // Tiered feedback bundle: crits get punchier sparks + brief trauma + crisp micro hit-stop
+        if isCrit {
+            triggerFeedback(.medium, at: enemy.node.position, direction: hitDirection, color: color, allowHitStop: true)
+            SoundManager.shared.haptic(.light)
+        } else {
+            let dirAngle = hypot(hitDirection.dx, hitDirection.dy) > 0.1 ? atan2(hitDirection.dy, hitDirection.dx) : nil
+            spawnPooledBurst(at: enemy.node.position, count: 3, color: color, speedRange: 36...92, baseSize: 6.5, duration: 0.18, directionAngle: dirAngle, spread: 1.1)
+        }
 
         if config.damageNumbersEnabled {
             spawnDamageText(value: Int(finalDMG), at: enemy.node.position, color: color, isCrit: isCrit)
@@ -2115,6 +2463,7 @@ final class ArcheroCombatScene: SKScene {
         if config.mode == .sealBattle && enemy.isBoss && enemy.hp <= 1 {
             enemy.hp = enemy.maxHP
             enemy.hpBarFill.xScale = 1.0
+            triggerFeedback(.large, at: enemy.node.position, color: .yellow, allowHitStop: true)
             showBanner("Boss 护盾重置！继续极限输出！")
             return
         }
@@ -2128,23 +2477,13 @@ final class ArcheroCombatScene: SKScene {
         killsCount += 1
         let pos = enemy.node.position
 
-        // Death burst particles
-        for _ in 0..<(enemy.isBoss ? 14 : 6) {
-            let dot = SKShapeNode(circleOfRadius: enemy.isBoss ? 6 : 3.5)
-            dot.fillColor = enemy.isBoss ? .yellow : .orange
-            dot.strokeColor = .clear
-            dot.position = pos
-            dot.zPosition = 32
-            fxLayer.addChild(dot)
-            let a = CGFloat.random(in: 0...(2 * .pi))
-            let dist = CGFloat.random(in: 18...56)
-            dot.run(SKAction.sequence([
-                SKAction.group([
-                    SKAction.moveBy(x: cos(a) * dist, y: sin(a) * dist, duration: 0.28),
-                    SKAction.fadeOut(withDuration: 0.28)
-                ]),
-                SKAction.removeFromParent()
-            ]))
+        // Tiered death feedback (pooled sprite particles, trauma, hit-stop & zoom punch on Boss kill)
+        if enemy.isBoss {
+            triggerFeedback(.large, at: pos, color: .yellow, allowHitStop: true)
+            SoundManager.shared.haptic(.heavy)
+            SoundManager.shared.play(.explosion)
+        } else {
+            triggerFeedback(.medium, at: pos, color: .orange, allowHitStop: false)
         }
 
         // Bomber Imp explodes on death!
@@ -2223,7 +2562,9 @@ final class ArcheroCombatScene: SKScene {
         invincibilityTimer = modifiers.angelicShelter ? 2.0 : 0.65
         SoundManager.shared.play(.playerHurt)
         SoundManager.shared.haptic(.heavy)
-        shakeCamera(intensity: 7)
+        triggerFeedback(.large, at: playerNode.position, color: .red, allowHitStop: true)
+        popNodeScale(playerNode, sx: 1.25, sy: 0.78, duration: 0.16, baseScale: CGFloat(modifiers.sizeScale))
+        emitDamageScreenFlash()
 
         if config.damageNumbersEnabled {
             spawnDamageText(value: -Int(reduced), customText: "-\(Int(reduced))", at: playerNode.position, color: .red, isCrit: false)
@@ -2274,7 +2615,32 @@ final class ArcheroCombatScene: SKScene {
         let node = SKSpriteNode(texture: tex, size: CGSize(width: 20, height: 20))
         node.position = pos
         node.zPosition = 16
+        node.setScale(0.35)
         entityLayer.addChild(node)
+
+        // Pop-out bounce arc so drops feel tactile and read distinctly from projectiles (game-visuals)
+        let scatterX = CGFloat.random(in: -14...14)
+        let scatterY = CGFloat.random(in: -10...14)
+        let targetPos = CGPoint(
+            x: max(arenaRect.minX + 20, min(arenaRect.maxX - 20, pos.x + scatterX)),
+            y: max(arenaRect.minY + 20, min(arenaRect.maxY - 20, pos.y + scatterY))
+        )
+        let popUp = SKAction.group([
+            SKAction.move(to: CGPoint(x: (pos.x + targetPos.x) * 0.5, y: max(pos.y, targetPos.y) + 14), duration: 0.12),
+            SKAction.scale(to: 1.15, duration: 0.12)
+        ])
+        popUp.timingMode = .easeOut
+        let land = SKAction.group([
+            SKAction.move(to: targetPos, duration: 0.12),
+            SKAction.scale(to: 1.0, duration: 0.12)
+        ])
+        land.timingMode = .easeIn
+        let bob = SKAction.repeatForever(SKAction.sequence([
+            SKAction.scale(to: 1.08, duration: 0.55),
+            SKAction.scale(to: 0.96, duration: 0.55)
+        ]))
+        node.run(SKAction.sequence([popUp, land, bob]))
+
         drops.append(DropEntity(node: node, kind: kind, value: value, magnetized: false))
     }
 
@@ -2302,19 +2668,24 @@ final class ArcheroCombatScene: SKScene {
                 switch item.kind {
                 case "exp":
                     gainRunExp(item.value)
+                    triggerFeedback(.small, at: playerNode.position, color: .cyan, allowHitStop: false)
                 case "gold":
                     goldCollected += Int(item.value)
                     SoundManager.shared.play(.coin)
+                    triggerFeedback(.small, at: playerNode.position, color: .yellow, allowHitStop: false)
                 case "heart":
                     healPlayer(amount: playerMaxHP * item.value)
+                    triggerFeedback(.small, at: playerNode.position, color: .green, allowHitStop: false)
                 case "potion_invincible":
                     invincibilityTimer = max(invincibilityTimer, 2.5)
                     showBanner("无敌魔药生效 (2.5s)")
                     SoundManager.shared.play(.levelUp)
+                    triggerFeedback(.medium, at: playerNode.position, color: .yellow, allowHitStop: false)
                 case "potion_frenzy":
                     frenzyTimer = 5.0
                     showBanner("狂暴魔药生效！攻速暴击大涨")
                     SoundManager.shared.play(.levelUp)
+                    triggerFeedback(.medium, at: playerNode.position, color: .magenta, allowHitStop: false)
                 default:
                     break
                 }
@@ -2356,6 +2727,16 @@ final class ArcheroCombatScene: SKScene {
             if !waveClearedWaitingPortal {
                 waveClearedWaitingPortal = true
                 portalNode?.alpha = 1.0
+                if let ring = portalPulseRing {
+                    ring.removeAllActions()
+                    ring.setScale(0.95)
+                    ring.alpha = 0.85
+                    let pulse = SKAction.sequence([
+                        SKAction.group([SKAction.scale(to: 1.24, duration: 0.75), SKAction.fadeAlpha(to: 0.15, duration: 0.75)]),
+                        SKAction.group([SKAction.scale(to: 0.95, duration: 0.01), SKAction.fadeAlpha(to: 0.85, duration: 0.01)])
+                    ])
+                    ring.run(SKAction.repeatForever(pulse))
+                }
                 DispatchQueue.main.async { self.hud.portalReady = true }
                 triggerPostWaveOffers(completedWave: currentWave)
             }
@@ -2364,9 +2745,13 @@ final class ArcheroCombatScene: SKScene {
                 if d < 52 {
                     waveClearedWaitingPortal = false
                     portalNode?.alpha = 0.25
+                    portalPulseRing?.removeAllActions()
+                    portalPulseRing?.alpha = 0
                     DispatchQueue.main.async { self.hud.portalReady = false }
                     currentWave += 1
                     playerNode.position = CGPoint(x: arenaRect.midX, y: arenaRect.minY + 76)
+                    // Hard-reset camera pan on room teleport to avoid slingshot whip (camera-systems)
+                    cameraPanOffset = .zero
                     clearDropsForRoomChange()
                     spawnWave(currentWave)
                 }
@@ -2438,10 +2823,13 @@ final class ArcheroCombatScene: SKScene {
                 playerHP = playerMaxHP
             }
             SoundManager.shared.play(.bossAlert)
-            let bosses: [EnemyArchetype] = [.bossTroll, .bossNecromancer, .bossInferno, .bossFrostWyrm, .bossVoidAngel]
-            let bossType = wave == totalWaves ? config.chapter.bossArchetype : bosses[(wave / 10) % bosses.count]
+            let bosses: [EnemyArchetype] = [
+                .bossTroll, .bossNecromancer, .bossInferno, .bossFrostWyrm,
+                .bossVoidAngel, .bossHydra, .bossStormTitan, .bossCrimsonLord
+            ]
+            let bossType = wave == totalWaves ? config.chapter.bossArchetype : bosses[(wave / 10 + config.chapter.id) % bosses.count]
             spawnBoss(archetype: bossType, scaleFactor: 1.0 + Double(wave) * 0.04)
-            showBanner("⚠️ 第 \(wave) 波 · 首领降临！")
+            showBanner("⚠️ 第 \(wave) 波 · \(bossDisplayName(bossType)) 降临！")
             return
         }
 
@@ -2481,40 +2869,190 @@ final class ArcheroCombatScene: SKScene {
     }
 
     private func rebuildObstacles(forWave wave: Int) {
-        for n in obstacleNodes { n.removeFromParent() }
-        obstacleNodes.removeAll()
-        obstacleRects.removeAll()
+        if config.mode == .sealBattle {
+            clearObstacles()
+            DispatchQueue.main.async { self.hud.terrainLayoutName = "封印祭坛" }
+            return
+        }
+        // Single-room defense keeps its randomized layout across waves within the same run (refreshes every 10 waves for variety!)
+        if config.chapter.format == .defense50 && wave > 1 && wave % 10 != 1 { return }
 
-        if config.mode == .pvpArena || config.mode == .sealBattle { return }
-        if config.chapter.format == .defense50 && wave > 1 { return }
+        clearObstacles()
 
-        let pattern = wave % 3
-        let cx = arenaRect.midX
-        let cy = arenaRect.midY
-        var rects: [CGRect] = []
-        if pattern == 1 {
-            rects = [
-                CGRect(x: cx - 108, y: cy - 22, width: 44, height: 44),
-                CGRect(x: cx + 64, y: cy - 22, width: 44, height: 44)
-            ]
-        } else if pattern == 2 {
-            rects = [
-                CGRect(x: cx - 22, y: cy + 36, width: 44, height: 44),
-                CGRect(x: cx - 96, y: cy - 68, width: 42, height: 42),
-                CGRect(x: cx + 54, y: cy - 68, width: 42, height: 42)
-            ]
+        let isBossWave = (config.mode == .campaign && wave % 10 == 0) ||
+            (config.mode == .skyTower && wave == 5) ||
+            (config.mode == .goldCave && wave == 10)
+
+        let layout = ArenaTerrainGenerator.generate(
+            arenaRect: arenaRect,
+            chapterId: config.chapter.id,
+            wave: wave,
+            runSeed: runTerrainSeed,
+            isBossWave: isBossWave,
+            isPvP: config.mode == .pvpArena
+        )
+        reachableSpawnPoints = layout.reachableSpawnPoints
+
+        let barrelHP = max(45, config.playerStats.baseATK * 1.9)
+        var presentKinds: Set<ObstacleKind> = []
+
+        for p in layout.placements {
+            presentKinds.insert(p.kind)
+            let tex: SKTexture
+            let nodeSize: CGSize
+            let zPos: CGFloat
+            switch p.kind {
+            case .stone:
+                tex = SpriteTextureFactory.shared.stoneObstacleTexture(size: p.rect.size, themeHex: config.chapter.themeColorHex)
+                nodeSize = CGSize(width: p.rect.width + 10, height: p.rect.height + 12)
+                zPos = 13
+            case .wall:
+                tex = SpriteTextureFactory.shared.brickWallTexture(size: p.rect.size, themeHex: config.chapter.themeColorHex)
+                nodeSize = CGSize(width: p.rect.width + 8, height: p.rect.height + 12)
+                zPos = 14
+            case .water:
+                tex = SpriteTextureFactory.shared.waterPoolTexture(size: p.rect.size, flavor: layout.waterFlavor)
+                nodeSize = p.rect.size
+                zPos = 6
+            case .spikes:
+                tex = SpriteTextureFactory.shared.spikeTrapTexture(size: p.rect.size, active: false)
+                nodeSize = p.rect.size
+                zPos = 7
+            case .barrel:
+                tex = SpriteTextureFactory.shared.explosiveBarrelTexture(size: p.rect.size, damaged: false)
+                nodeSize = CGSize(width: p.rect.width + 8, height: p.rect.height + 10)
+                zPos = 13
+            }
+
+            let node = SKSpriteNode(texture: tex, size: nodeSize)
+            node.position = CGPoint(x: p.rect.midX, y: p.rect.midY - (p.kind == .water || p.kind == .spikes ? 0 : 2))
+            node.zPosition = zPos
+            floorLayer.addChild(node)
+
+            if p.kind == .water {
+                let shimmer = SKAction.sequence([
+                    SKAction.fadeAlpha(to: 0.86, duration: 1.1),
+                    SKAction.fadeAlpha(to: 1.0, duration: 1.1)
+                ])
+                node.run(SKAction.repeatForever(shimmer))
+            }
+
+            let obs = ArenaObstacle(kind: p.kind, rect: p.rect, node: node, maxHP: barrelHP)
+            if p.kind == .spikes {
+                obs.cycleTimer = Double.random(in: 0.4...1.5)
+            }
+            obstacles.append(obs)
         }
 
-        let themeColor = UIColor(hexString: config.chapter.themeColorHex)
-        for r in rects {
-            let block = SKShapeNode(rect: r, cornerRadius: 10)
-            block.fillColor = UIColor(white: 0.22, alpha: 0.92)
-            block.strokeColor = themeColor.withAlphaComponent(0.75)
-            block.lineWidth = 2.5
-            block.zPosition = 12
-            floorLayer.addChild(block)
-            obstacleNodes.append(block)
-            obstacleRects.append(r)
+        // Compose concise HUD terrain tag (e.g. "护城河桥 · 水域/巨石/爆裂桶")
+        let orderedKinds: [ObstacleKind] = [.water, .wall, .stone, .barrel, .spikes]
+        let tags = orderedKinds.filter { presentKinds.contains($0) }.prefix(3).map {
+            $0 == .water ? layout.waterFlavor.label : $0.displayName
+        }
+        let summary = tags.isEmpty ? layout.archetypeName : "\(layout.archetypeName) · \(tags.joined(separator: "/"))"
+        DispatchQueue.main.async {
+            self.hud.terrainLayoutName = summary
+        }
+    }
+
+    private func clearObstacles() {
+        for obs in obstacles { obs.node.removeFromParent() }
+        obstacles.removeAll()
+        reachableSpawnPoints.removeAll()
+    }
+
+    private func updateObstacles(dt: Double) {
+        let chapterScale = pow(1.36, Double(config.chapter.id - 1))
+        let spikePlayerDamage = (28 + Double(currentWave) * 3.0) * chapterScale
+
+        for obs in obstacles where obs.kind == .spikes {
+            if obs.damageTickCooldown > 0 {
+                obs.damageTickCooldown = max(0, obs.damageTickCooldown - dt)
+            }
+            obs.cycleTimer -= dt
+            if obs.cycleTimer <= 0 {
+                obs.spikesActive.toggle()
+                obs.cycleTimer = obs.spikesActive ? 1.55 : 2.05
+                obs.node.texture = SpriteTextureFactory.shared.spikeTrapTexture(size: obs.rect.size, active: obs.spikesActive)
+                if obs.spikesActive {
+                    popNodeScale(obs.node, sx: 1.07, sy: 1.07, duration: 0.14, baseScale: 1.0)
+                }
+            }
+
+            if obs.spikesActive && obs.damageTickCooldown <= 0 {
+                let hitRect = obs.rect.insetBy(dx: 3, dy: 3)
+                if hitRect.contains(playerNode.position) {
+                    obs.damageTickCooldown = 0.65
+                    damagePlayer(amount: spikePlayerDamage)
+                } else {
+                    for e in enemies where e.hp > 0 && e.archetype != .batSwarm && !e.isBoss {
+                        if hitRect.contains(e.node.position) {
+                            obs.damageTickCooldown = 0.55
+                            applyDamage(to: e, amount: config.playerStats.baseATK * 0.75, isCrit: false, element: .none)
+                            break
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func damageBarrel(_ barrel: ArenaObstacle, amount: Double) {
+        guard barrel.hp > 0 else { return }
+        barrel.hp -= amount
+        popNodeScale(barrel.node, sx: 1.14, sy: 0.90, duration: 0.12, baseScale: 1.0)
+        spawnPooledBurst(at: barrel.node.position, count: 5, color: .orange, speedRange: 50...115, baseSize: 7, duration: 0.18, directionAngle: nil, spread: .pi * 2)
+
+        if barrel.hp <= 0 {
+            detonateBarrel(barrel)
+        } else if barrel.hp < barrel.maxHP * 0.65 {
+            barrel.node.texture = SpriteTextureFactory.shared.explosiveBarrelTexture(size: barrel.rect.size, damaged: true)
+        }
+    }
+
+    private func detonateBarrel(_ barrel: ArenaObstacle) {
+        let center = CGPoint(x: barrel.rect.midX, y: barrel.rect.midY)
+        barrel.node.removeFromParent()
+        obstacles.removeAll { $0.id == barrel.id }
+
+        SoundManager.shared.play(.explosion)
+        triggerFeedback(.large, at: center, color: UIColor(red: 1.0, green: 0.52, blue: 0.14, alpha: 1), allowHitStop: true)
+
+        // Expanding fiery shockwave ring
+        let blastRadius: CGFloat = 92
+        let ring = SKShapeNode(circleOfRadius: blastRadius)
+        ring.position = center
+        ring.strokeColor = UIColor(red: 1.0, green: 0.72, blue: 0.18, alpha: 0.95)
+        ring.fillColor = UIColor(red: 1.0, green: 0.36, blue: 0.12, alpha: 0.28)
+        ring.lineWidth = 3.5
+        ring.setScale(0.18)
+        ring.zPosition = 26
+        fxLayer.addChild(ring)
+        ring.run(SKAction.sequence([
+            SKAction.group([
+                SKAction.scale(to: 1.05, duration: 0.22),
+                SKAction.fadeOut(withDuration: 0.26)
+            ]),
+            SKAction.removeFromParent()
+        ]))
+
+        // AoE damage + burn to nearby enemies
+        let blastDMG = max(90, config.playerStats.baseATK * 3.8 * (1.0 + modifiers.attackPowerBonus))
+        for e in enemies where e.hp > 0 {
+            let d = hypot(e.node.position.x - center.x, e.node.position.y - center.y)
+            if d <= blastRadius + e.radius {
+                let dir = CGVector(dx: e.node.position.x - center.x, dy: e.node.position.y - center.y)
+                applyDamage(to: e, amount: blastDMG, isCrit: true, element: .fire, hitDirection: dir)
+            }
+        }
+
+        // Chain reaction to adjacent barrels!
+        let nearbyBarrels = obstacles.filter {
+            $0.kind == .barrel && hypot($0.rect.midX - center.x, $0.rect.midY - center.y) <= blastRadius + 24
+        }
+        for other in nearbyBarrels {
+            other.hp = 0
+            detonateBarrel(other)
         }
     }
 
@@ -2537,15 +3075,42 @@ final class ArcheroCombatScene: SKScene {
         let hp = baseHP * chapterScale * waveScale
         let dmg = (42 + Double(difficultyWave) * 4.5) * chapterScale
 
-        let pos = CGPoint(
-            x: CGFloat.random(in: (arenaRect.minX + 36)...(arenaRect.maxX - 36)),
-            y: CGFloat.random(in: (arenaRect.midY + 10)...(arenaRect.maxY - 46))
-        )
+        // Safe-start spawn rule: pick from BFS-validated reachable points (>= 125pt from player), fallback to random clear spot
+        let minSafeDist: CGFloat = 125
+        var pos = CGPoint(x: arenaRect.midX, y: arenaRect.maxY - 64)
+        let safeReachable = reachableSpawnPoints.filter {
+            hypot($0.x - playerNode.position.x, $0.y - playerNode.position.y) >= minSafeDist
+        }
+        if let picked = safeReachable.randomElement() {
+            pos = CGPoint(
+                x: picked.x + CGFloat.random(in: -6...6),
+                y: picked.y + CGFloat.random(in: -6...6)
+            )
+        } else {
+            for _ in 0..<16 {
+                let candidate = CGPoint(
+                    x: CGFloat.random(in: (arenaRect.minX + 36)...(arenaRect.maxX - 36)),
+                    y: CGFloat.random(in: (arenaRect.midY - 10)...(arenaRect.maxY - 46))
+                )
+                let distPlayer = hypot(candidate.x - playerNode.position.x, candidate.y - playerNode.position.y)
+                let insideObstacle = obstacles.contains {
+                    $0.kind.blocksGroundMovement && $0.rect.insetBy(dx: -24, dy: -24).contains(candidate)
+                }
+                if distPlayer >= minSafeDist && !insideObstacle {
+                    pos = candidate
+                    break
+                }
+            }
+        }
         let tex = SpriteTextureFactory.shared.enemyTexture(archetype: arch)
         let node = SKSpriteNode(texture: tex, size: CGSize(width: 40, height: 40))
         node.position = pos
         node.zPosition = 18
+        node.setScale(0.3)
         entityLayer.addChild(node)
+        let appear = SKAction.scale(to: 1.0, duration: 0.16)
+        appear.timingMode = .easeOut
+        node.run(appear)
 
         let (bg, fill) = attachMiniHPBar(to: node, width: 34, yOffset: 24, color: .red)
         let entity = EnemyEntity(
@@ -2809,10 +3374,11 @@ final class ArcheroCombatScene: SKScene {
     }
 
     private func lineBlockedByObstacle(from a: CGPoint, to b: CGPoint) -> Bool {
-        for rect in obstacleRects {
-            for step in stride(from: 0.2, through: 0.8, by: 0.2) {
+        // Only solid obstacles (stone, brick walls, barrels) block LOS — water & spikes allow sniping across!
+        for obs in obstacles where obs.kind.blocksProjectiles {
+            for step in stride(from: 0.15, through: 0.85, by: 0.14) {
                 let pt = CGPoint(x: a.x + (b.x - a.x) * CGFloat(step), y: a.y + (b.y - a.y) * CGFloat(step))
-                if rect.contains(pt) { return true }
+                if obs.rect.contains(pt) { return true }
             }
         }
         return false
@@ -2831,29 +3397,251 @@ final class ArcheroCombatScene: SKScene {
     }
 
     private func spawnDamageText(value: Int, customText: String? = nil, at pos: CGPoint, color: UIColor, isCrit: Bool) {
-        let label = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        let label: SKLabelNode
+        if let pooled = damageLabelPool.popLast() {
+            label = pooled
+        } else {
+            label = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+            label.zPosition = 45
+        }
+
+        label.removeAllActions()
         label.text = customText ?? (isCrit ? "\(value)!" : "\(value)")
         label.fontSize = isCrit ? 19 : 13
         label.fontColor = color
-        label.position = CGPoint(x: pos.x + CGFloat.random(in: -12...12), y: pos.y + 20)
-        label.zPosition = 45
-        fxLayer.addChild(label)
+        label.alpha = 1.0
+        label.setScale(isCrit ? 0.65 : 0.80)
+        label.isHidden = false
+        let driftX = CGFloat.random(in: -18...18)
+        label.position = CGPoint(x: pos.x + CGFloat.random(in: -10...10), y: pos.y + 18)
+        if label.parent == nil {
+            fxLayer.addChild(label)
+        }
+
+        // Eased pop-in overshoot + horizontal fan-out + fade (game-feel + performance-optimization pooling)
+        let popIn = SKAction.scale(to: isCrit ? 1.22 : 1.06, duration: 0.08)
+        popIn.timingMode = .easeOut
+        let settle = SKAction.scale(to: 1.0, duration: 0.08)
+        settle.timingMode = .easeOut
+        let rise = SKAction.moveBy(x: driftX, y: isCrit ? 38 : 26, duration: 0.44)
+        rise.timingMode = .easeOut
+        let fade = SKAction.sequence([
+            SKAction.wait(forDuration: 0.16),
+            SKAction.fadeOut(withDuration: 0.28)
+        ])
+
         label.run(SKAction.sequence([
-            SKAction.group([
-                SKAction.moveBy(x: 0, y: isCrit ? 34 : 24, duration: 0.45),
-                SKAction.fadeOut(withDuration: 0.45)
-            ]),
-            SKAction.removeFromParent()
+            SKAction.group([SKAction.sequence([popIn, settle]), rise, fade]),
+            SKAction.run { [weak self, weak label] in
+                guard let label else { return }
+                label.isHidden = true
+                label.removeFromParent()
+                if let self, self.damageLabelPool.count < self.maxDamageLabelPoolSize {
+                    self.damageLabelPool.append(label)
+                }
+            }
         ]))
     }
 
+    // MARK: - Game-Feel Feedback Engine (Trauma Camera, Hit-Stop, Pooled FX, Squash & Stretch)
+
+    private func triggerFeedback(
+        _ tier: FeedbackTier,
+        at pos: CGPoint,
+        direction: CGVector = .zero,
+        color: UIColor = .white,
+        allowHitStop: Bool = true
+    ) {
+        let dirAngle: CGFloat? = hypot(direction.dx, direction.dy) > 0.1 ? atan2(direction.dy, direction.dx) : nil
+        switch tier {
+        case .small:
+            addCameraTrauma(0.10)
+            spawnPooledBurst(at: pos, count: 3, color: color, speedRange: 25...65, baseSize: 6, duration: 0.18, directionAngle: nil, spread: .pi * 2)
+        case .medium:
+            addCameraTrauma(0.32)
+            spawnPooledBurst(at: pos, count: 7, color: color, speedRange: 45...120, baseSize: 7.5, duration: 0.24, directionAngle: dirAngle, spread: 1.35)
+            if allowHitStop {
+                triggerHitStop(duration: 0.036, slowScale: 0.08)
+            }
+        case .large:
+            addCameraTrauma(0.75)
+            spawnPooledBurst(at: pos, count: 16, color: color, speedRange: 70...180, baseSize: 9.5, duration: 0.34, directionAngle: nil, spread: .pi * 2)
+            if !runtimeReduceCameraMotion {
+                cameraZoomOffset = min(0.038, cameraZoomOffset + 0.026)
+            }
+            if allowHitStop {
+                triggerHitStop(duration: 0.075, slowScale: 0.05)
+            }
+        }
+    }
+
+    private func addCameraTrauma(_ amount: Double) {
+        guard runtimeShakeStrength > 0.001 else { return }
+        cameraTrauma = min(1.0, cameraTrauma + max(0.0, amount))
+    }
+
     private func shakeCamera(intensity: CGFloat) {
-        let dx = CGFloat.random(in: -intensity...intensity)
-        let dy = CGFloat.random(in: -intensity...intensity)
-        worldNode.run(SKAction.sequence([
-            SKAction.moveBy(x: dx, y: dy, duration: 0.03),
-            SKAction.move(to: .zero, duration: 0.05)
-        ]))
+        // Legacy wrapper mapped onto the trauma model so all callers compose smoothly
+        addCameraTrauma(Double(min(1.0, intensity / 9.0)))
+    }
+
+    private func triggerHitStop(duration: Double, slowScale: Double = 0.05) {
+        guard duration > 0, !isSimulationPaused, !battleEnded else { return }
+        let now = CACurrentMediaTime()
+        // Never chain hit-stops during an active freeze (prevents multi-hit lockup)
+        if hitStopUntil > now { return }
+        hitStopUntil = max(hitStopUntil, now + min(0.12, duration))
+        hitStopSlowScale = min(hitStopSlowScale, max(0.0, slowScale))
+    }
+
+    private func updateCameraRig(realDT: Double) {
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+
+        // 1. Frame-rate-independent subtle smooth look-ahead (camera-systems: 1 - exp(-rate * dt))
+        let targetPan: CGPoint
+        if !runtimeReduceCameraMotion && !isSimulationPaused && !battleEnded {
+            let leadX = moveVector.dx * 10.0
+            let leadY = moveVector.dy * 10.0
+            // Subtle pull toward player offset from arena center, tightly bounded so borders never clip
+            let relX = (playerNode.position.x - arenaRect.midX) * 0.035
+            let relY = (playerNode.position.y - arenaRect.midY) * 0.025
+            targetPan = CGPoint(
+                x: max(-12, min(12, -(relX + leadX * 0.45))),
+                y: max(-10, min(10, -(relY + leadY * 0.45)))
+            )
+        } else {
+            targetPan = .zero
+        }
+        let followT = CGFloat(1.0 - exp(-7.5 * realDT))
+        cameraPanOffset.x += (targetPan.x - cameraPanOffset.x) * followT
+        cameraPanOffset.y += (targetPan.y - cameraPanOffset.y) * followT
+
+        // 2. Smooth zoom-punch settle
+        if abs(cameraZoomOffset) > 0.0005 {
+            let zoomT = CGFloat(1.0 - exp(-12.0 * realDT))
+            cameraZoomOffset += (0 - cameraZoomOffset) * zoomT
+        } else {
+            cameraZoomOffset = 0
+        }
+
+        // 3. Trauma-based smooth sine-layered camera shake (real-time decay)
+        var shakeOffset = CGPoint.zero
+        var rollAngle: CGFloat = 0
+        if cameraTrauma > 0.001 {
+            cameraTrauma = max(0.0, cameraTrauma - 1.75 * realDT)
+            let shake = cameraTrauma * cameraTrauma * runtimeShakeStrength
+            cameraShakeTime += realDT * 28.0
+            let sx = 0.6 * sin(cameraShakeTime * 1.1) + 0.4 * sin(cameraShakeTime * 2.3 + 1.3)
+            let sy = 0.6 * sin(cameraShakeTime * 1.7 + 2.1) + 0.4 * sin(cameraShakeTime * 2.9 + 0.7)
+            let sr = 0.6 * sin(cameraShakeTime * 0.9 + 0.4) + 0.4 * sin(cameraShakeTime * 1.9 + 1.8)
+            shakeOffset = CGPoint(x: CGFloat(sx * shake * 11.0), y: CGFloat(sy * shake * 8.0))
+            if !runtimeReduceCameraMotion {
+                rollAngle = CGFloat(sr * shake * 0.022)
+            }
+        } else {
+            cameraTrauma = 0
+        }
+
+        // Compose smooth follow + additive shake + zoom/roll on cameraPivotNode
+        cameraPivotNode.position = CGPoint(
+            x: center.x + cameraPanOffset.x + shakeOffset.x,
+            y: center.y + cameraPanOffset.y + shakeOffset.y
+        )
+        cameraPivotNode.zRotation = rollAngle
+        cameraPivotNode.setScale(1.0 + cameraZoomOffset)
+    }
+
+    private func resetCameraAndHitStop() {
+        hitStopUntil = 0
+        hitStopSlowScale = 1.0
+        cameraTrauma = 0
+        cameraPanOffset = .zero
+        cameraZoomOffset = 0
+        cameraPivotNode.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        cameraPivotNode.zRotation = 0
+        cameraPivotNode.setScale(1.0)
+    }
+
+    private func popNodeScale(_ node: SKNode, sx: CGFloat, sy: CGFloat, duration: Double, baseScale: CGFloat = 1.0) {
+        let key = "squashPop"
+        node.removeAction(forKey: key)
+        let squash = SKAction.scaleX(to: baseScale * sx, y: baseScale * sy, duration: duration * 0.30)
+        squash.timingMode = .easeOut
+        let overshoot = SKAction.scaleX(to: baseScale * 0.96, y: baseScale * 1.04, duration: duration * 0.35)
+        overshoot.timingMode = .easeOut
+        let rest = SKAction.scaleX(to: baseScale, y: baseScale, duration: duration * 0.35)
+        rest.timingMode = .easeOut
+        node.run(SKAction.sequence([squash, overshoot, rest]), withKey: key)
+    }
+
+    private func spawnPooledBurst(
+        at pos: CGPoint,
+        count: Int,
+        color: UIColor,
+        speedRange: ClosedRange<CGFloat>,
+        baseSize: CGFloat,
+        duration: Double,
+        directionAngle: CGFloat?,
+        spread: CGFloat
+    ) {
+        let tex = directionAngle != nil ? SpriteTextureFactory.shared.sparkTexture() : SpriteTextureFactory.shared.particleTexture()
+        for _ in 0..<count {
+            let p: SKSpriteNode
+            if let pooled = particlePool.popLast() {
+                p = pooled
+            } else {
+                p = SKSpriteNode(texture: tex, size: CGSize(width: baseSize, height: baseSize))
+                p.zPosition = 32
+            }
+            p.removeAllActions()
+            p.texture = tex
+            p.size = directionAngle != nil ? CGSize(width: baseSize * 0.65, height: baseSize * 1.5) : CGSize(width: baseSize, height: baseSize)
+            p.color = color
+            p.colorBlendFactor = 1.0
+            p.alpha = 0.95
+            p.setScale(CGFloat.random(in: 0.75...1.2))
+            p.position = pos
+            p.isHidden = false
+            if p.parent == nil {
+                fxLayer.addChild(p)
+            }
+
+            let angle: CGFloat
+            if let baseA = directionAngle {
+                angle = baseA + CGFloat.random(in: -spread...spread)
+            } else {
+                angle = CGFloat.random(in: 0...(2 * .pi))
+            }
+            p.zRotation = angle - .pi / 2
+            let dist = CGFloat.random(in: speedRange) * CGFloat(duration)
+            let move = SKAction.moveBy(x: cos(angle) * dist, y: sin(angle) * dist, duration: duration)
+            move.timingMode = .easeOut
+            let fade = SKAction.fadeOut(withDuration: duration)
+            let shrink = SKAction.scale(to: 0.2, duration: duration)
+
+            p.run(SKAction.sequence([
+                SKAction.group([move, fade, shrink]),
+                SKAction.run { [weak self, weak p] in
+                    guard let p else { return }
+                    p.isHidden = true
+                    p.removeFromParent()
+                    if let self, self.particlePool.count < self.maxParticlePoolSize {
+                        self.particlePool.append(p)
+                    }
+                }
+            ]))
+        }
+    }
+
+    private func emitDamageScreenFlash() {
+        // WCAG 2.3.1 photosensitivity cap: at most 3 full-screen flashes per rolling 1-second window
+        let now = CACurrentMediaTime()
+        recentFlashTimes = recentFlashTimes.filter { now - $0 < 1.0 }
+        guard recentFlashTimes.count < 3 else { return }
+        recentFlashTimes.append(now)
+        DispatchQueue.main.async { [weak self] in
+            self?.hud.damageFlashToken += 1
+        }
     }
 
     private func showBanner(_ text: String) {
@@ -2874,6 +3662,9 @@ final class ArcheroCombatScene: SKScene {
         case .bossInferno: return "熔岩炎魔君主"
         case .bossFrostWyrm: return "极寒冰霜巨龙"
         case .bossVoidAngel: return "虚空堕落天使"
+        case .bossHydra: return "深海九头蛇"
+        case .bossStormTitan: return "雷霆泰坦"
+        case .bossCrimsonLord: return "猩红魔尊"
         default: return "首领"
         }
     }
@@ -2892,11 +3683,13 @@ final class ArcheroCombatScene: SKScene {
 
         let dps = elapsedTime > 1 ? Int(totalDamageDealt / elapsedTime) : 0
         let skillIds = Array(acquiredSkills.keys).sorted()
+        let skillCounts = acquiredSkills
 
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.hud.currentHP = max(0, self.playerHP)
             self.hud.maxHP = max(1, self.playerMaxHP)
+            self.hud.lowHPWarning = self.playerHP > 0 && (self.playerHP / max(1, self.playerMaxHP)) < 0.28
             self.hud.shieldStacks = self.shieldStacks
             self.hud.runLevel = self.runLevel
             self.hud.currentExp = self.currentExp
@@ -2911,6 +3704,7 @@ final class ArcheroCombatScene: SKScene {
             self.hud.totalDamageDealt = Int(self.totalDamageDealt)
             self.hud.liveDPS = dps
             self.hud.activeSkillIds = skillIds
+            self.hud.activeSkillCounts = skillCounts
             if let b = activeBoss {
                 self.hud.bossName = self.bossDisplayName(b.archetype)
                 self.hud.bossHP = max(0, b.hp)
@@ -2929,6 +3723,7 @@ final class ArcheroCombatScene: SKScene {
         guard !battleEnded else { return }
         battleEnded = true
         isSimulationPaused = true
+        resetCameraAndHitStop()
         resetJoystick()
         syncHUDImmediate()
         let wavesDone = victory ? totalWaves : max(0, currentWave - 1)

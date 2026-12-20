@@ -11,6 +11,9 @@ struct BattleLaunchConfig: Identifiable {
     let towerModifier: String?
     let playerStats: ComputedPlayerStats
     let damageNumbersEnabled: Bool
+    let shakeStrength: Double
+    let reduceFlashing: Bool
+    let reduceCameraMotion: Bool
 }
 
 // MARK: - Skill Offer Modal Model
@@ -69,6 +72,8 @@ final class CombatHUDModel: ObservableObject {
     @Published var opponentHP: Double = 0
     @Published var opponentMaxHP: Double = 1
     @Published var activeSkillIds: [String] = []
+    @Published var activeSkillCounts: [String: Int] = [:]
+    @Published var terrainLayoutName: String = ""
     @Published var bannerMessage: String? = nil
     @Published var pendingOffer: SkillOfferModal? = nil
     @Published var resultSummary: BattleResultSummary? = nil
@@ -76,4 +81,6 @@ final class CombatHUDModel: ObservableObject {
     @Published var isAutoBattle: Bool = false
     @Published var speedMultiplier: Int = 1
     @Published var portalReady: Bool = false
+    @Published var damageFlashToken: Int = 0
+    @Published var lowHPWarning: Bool = false
 }

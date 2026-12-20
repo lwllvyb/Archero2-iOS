@@ -22,6 +22,7 @@
 		867828D9796A86FD6B776F40 /* CombatTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 282800C35D609AF80DBAC164 /* CombatTypes.swift */; };
 		8E7AA46020AE6EB1ED195480 /* SoundManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1525612BDF46E612C43FE9B3 /* SoundManager.swift */; };
 		95555C77087C0E4D7486B096 /* ArcheroCombatScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23EF10A12695F05272D9A910 /* ArcheroCombatScene.swift */; };
+		9972A7A375F927CF4A06DB58 /* ArenaTerrainGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941B3EBEFB0C2F0154A65D92 /* ArenaTerrainGenerator.swift */; };
 		A161FD455A6266DB5F9634BF /* GameEnums.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBB7DCF76BA0ECEC7D8B4D6 /* GameEnums.swift */; };
 		BC9049B49BA6C22A14367EAE /* GameCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AF77E5B6EBD4F3DFF457EBA /* GameCatalog.swift */; };
 		C222BDD3EC5D7F45B208EA98 /* ProgressionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20BE3AE8AB1BA69ACDE5EACF /* ProgressionView.swift */; };
@@ -46,6 +47,7 @@
 		7B092549D16663DC7DEBC321 /* SkillModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillModels.swift; sourceTree = "<group>"; };
 		8AF77E5B6EBD4F3DFF457EBA /* GameCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCatalog.swift; sourceTree = "<group>"; };
 		8B7AE120BB498504AC224BEF /* ShopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShopView.swift; sourceTree = "<group>"; };
+		941B3EBEFB0C2F0154A65D92 /* ArenaTerrainGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArenaTerrainGenerator.swift; sourceTree = "<group>"; };
 		A8C43C7976692E654D5AD6E5 /* Archero2iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Archero2iOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AD882275735928889BE37AF1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C7E594AA3A88B08C35422436 /* GameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameStore.swift; sourceTree = "<group>"; };
@@ -58,6 +60,7 @@
 			isa = PBXGroup;
 			children = (
 				23EF10A12695F05272D9A910 /* ArcheroCombatScene.swift */,
+				941B3EBEFB0C2F0154A65D92 /* ArenaTerrainGenerator.swift */,
 				282800C35D609AF80DBAC164 /* CombatTypes.swift */,
 				D3CD98772460ABF20381F13B /* SpriteTextureFactory.swift */,
 			);
@@ -230,6 +233,7 @@
 			files = (
 				7EFFF15677DACBFD202BB3E3 /* Archero2App.swift in Sources */,
 				95555C77087C0E4D7486B096 /* ArcheroCombatScene.swift in Sources */,
+				9972A7A375F927CF4A06DB58 /* ArenaTerrainGenerator.swift in Sources */,
 				3296A014EA3394D3EB3107EC /* BattleHubView.swift in Sources */,
 				73E98A83C085BB97CAB90041 /* CombatContainerView.swift in Sources */,
 				867828D9796A86FD6B776F40 /* CombatTypes.swift in Sources */,

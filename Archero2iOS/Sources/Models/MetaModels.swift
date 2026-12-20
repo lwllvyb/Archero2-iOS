@@ -165,6 +165,9 @@ struct GachaPityState: Codable {
 // MARK: - Persistent Player Save Data
 
 struct PlayerSaveData: Codable {
+    static let currentSaveVersion: Int = 2
+
+    var saveVersion: Int = PlayerSaveData.currentSaveVersion
     var playerLevel: Int = 1
     var playerExp: Int = 0
     var gold: Int = 15000
@@ -234,7 +237,71 @@ struct PlayerSaveData: Codable {
     var gachaPity: GachaPityState = GachaPityState()
     var dailyTasks: [DailyTaskItem] = []
     var soundEnabled: Bool = true
+    var sfxVolume: Double = 0.85
     var hapticsEnabled: Bool = true
     var damageNumbersEnabled: Bool = true
+    var shakeStrength: Double = 0.75
+    var reduceFlashing: Bool = false
+    var reduceCameraMotion: Bool = false
     var dailyGiftClaimedDay: String = ""
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = PlayerSaveData()
+        saveVersion = try c.decodeIfPresent(Int.self, forKey: .saveVersion) ?? 1
+        playerLevel = try c.decodeIfPresent(Int.self, forKey: .playerLevel) ?? d.playerLevel
+        playerExp = try c.decodeIfPresent(Int.self, forKey: .playerExp) ?? d.playerExp
+        gold = try c.decodeIfPresent(Int.self, forKey: .gold) ?? d.gold
+        gems = try c.decodeIfPresent(Int.self, forKey: .gems) ?? d.gems
+        energy = try c.decodeIfPresent(Int.self, forKey: .energy) ?? d.energy
+        maxEnergy = try c.decodeIfPresent(Int.self, forKey: .maxEnergy) ?? d.maxEnergy
+        lastEnergyUpdate = try c.decodeIfPresent(Date.self, forKey: .lastEnergyUpdate) ?? d.lastEnergyUpdate
+        silverKeys = try c.decodeIfPresent(Int.self, forKey: .silverKeys) ?? d.silverKeys
+        obsidianKeys = try c.decodeIfPresent(Int.self, forKey: .obsidianKeys) ?? d.obsidianKeys
+        chromaticKeys = try c.decodeIfPresent(Int.self, forKey: .chromaticKeys) ?? d.chromaticKeys
+        wishCoins = try c.decodeIfPresent(Int.self, forKey: .wishCoins) ?? d.wishCoins
+        runeShovels = try c.decodeIfPresent(Int.self, forKey: .runeShovels) ?? d.runeShovels
+        enchantStones = try c.decodeIfPresent(Int.self, forKey: .enchantStones) ?? d.enchantStones
+        arenaTickets = try c.decodeIfPresent(Int.self, forKey: .arenaTickets) ?? d.arenaTickets
+        towerTickets = try c.decodeIfPresent(Int.self, forKey: .towerTickets) ?? d.towerTickets
+        sealAttemptsLeft = try c.decodeIfPresent(Int.self, forKey: .sealAttemptsLeft) ?? d.sealAttemptsLeft
+        goldCaveAttemptsLeft = try c.decodeIfPresent(Int.self, forKey: .goldCaveAttemptsLeft) ?? d.goldCaveAttemptsLeft
+        slotLevels = try c.decodeIfPresent([String: Int].self, forKey: .slotLevels) ?? d.slotLevels
+        slotScrolls = try c.decodeIfPresent([String: Int].self, forKey: .slotScrolls) ?? d.slotScrolls
+        equipmentInventory = try c.decodeIfPresent([EquipmentItem].self, forKey: .equipmentInventory) ?? d.equipmentInventory
+        equippedGearIds = try c.decodeIfPresent([String: UUID].self, forKey: .equippedGearIds) ?? d.equippedGearIds
+        runeInventory = try c.decodeIfPresent([RuneItem].self, forKey: .runeInventory) ?? d.runeInventory
+        equippedEnhancementRuneIds = try c.decodeIfPresent([UUID].self, forKey: .equippedEnhancementRuneIds) ?? d.equippedEnhancementRuneIds
+        equippedAbilityRuneIds = try c.decodeIfPresent([UUID].self, forKey: .equippedAbilityRuneIds) ?? d.equippedAbilityRuneIds
+        equippedBlessingRuneIds = try c.decodeIfPresent([UUID].self, forKey: .equippedBlessingRuneIds) ?? d.equippedBlessingRuneIds
+        equippedEtchedRuneIds = try c.decodeIfPresent([UUID].self, forKey: .equippedEtchedRuneIds) ?? d.equippedEtchedRuneIds
+        heroProgress = try c.decodeIfPresent([String: HeroProgress].self, forKey: .heroProgress) ?? d.heroProgress
+        activeHeroId = try c.decodeIfPresent(String.self, forKey: .activeHeroId) ?? d.activeHeroId
+        resonanceHeroIds = try c.decodeIfPresent([String].self, forKey: .resonanceHeroIds) ?? d.resonanceHeroIds
+        talentCardStars = try c.decodeIfPresent([String: Int].self, forKey: .talentCardStars) ?? d.talentCardStars
+        talentCardCopies = try c.decodeIfPresent([String: Int].self, forKey: .talentCardCopies) ?? d.talentCardCopies
+        artifactProgress = try c.decodeIfPresent([String: ArtifactProgress].self, forKey: .artifactProgress) ?? d.artifactProgress
+        unlockedChapter = try c.decodeIfPresent(Int.self, forKey: .unlockedChapter) ?? d.unlockedChapter
+        highestClearedChapter = try c.decodeIfPresent(Int.self, forKey: .highestClearedChapter) ?? d.highestClearedChapter
+        selectedChapter = try c.decodeIfPresent(Int.self, forKey: .selectedChapter) ?? d.selectedChapter
+        skyTowerFloor = try c.decodeIfPresent(Int.self, forKey: .skyTowerFloor) ?? d.skyTowerFloor
+        arenaRating = try c.decodeIfPresent(Int.self, forKey: .arenaRating) ?? d.arenaRating
+        arenaWins = try c.decodeIfPresent(Int.self, forKey: .arenaWins) ?? d.arenaWins
+        sealBestDamage = try c.decodeIfPresent(Int.self, forKey: .sealBestDamage) ?? d.sealBestDamage
+        goldCaveBestWave = try c.decodeIfPresent(Int.self, forKey: .goldCaveBestWave) ?? d.goldCaveBestWave
+        totalKills = try c.decodeIfPresent(Int.self, forKey: .totalKills) ?? d.totalKills
+        totalBattles = try c.decodeIfPresent(Int.self, forKey: .totalBattles) ?? d.totalBattles
+        gachaPity = try c.decodeIfPresent(GachaPityState.self, forKey: .gachaPity) ?? d.gachaPity
+        dailyTasks = try c.decodeIfPresent([DailyTaskItem].self, forKey: .dailyTasks) ?? d.dailyTasks
+        soundEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundEnabled) ?? d.soundEnabled
+        sfxVolume = try c.decodeIfPresent(Double.self, forKey: .sfxVolume) ?? d.sfxVolume
+        hapticsEnabled = try c.decodeIfPresent(Bool.self, forKey: .hapticsEnabled) ?? d.hapticsEnabled
+        damageNumbersEnabled = try c.decodeIfPresent(Bool.self, forKey: .damageNumbersEnabled) ?? d.damageNumbersEnabled
+        shakeStrength = try c.decodeIfPresent(Double.self, forKey: .shakeStrength) ?? d.shakeStrength
+        reduceFlashing = try c.decodeIfPresent(Bool.self, forKey: .reduceFlashing) ?? d.reduceFlashing
+        reduceCameraMotion = try c.decodeIfPresent(Bool.self, forKey: .reduceCameraMotion) ?? d.reduceCameraMotion
+        dailyGiftClaimedDay = try c.decodeIfPresent(String.self, forKey: .dailyGiftClaimedDay) ?? d.dailyGiftClaimedDay
+    }
 }
