@@ -187,12 +187,26 @@ struct MainTabView: View {
     private var settingsSheet: some View {
         NavigationStack {
             Form {
-                Section("音频与反馈") {
+                Section("音频与触感") {
                     Toggle("战斗音效", isOn: $store.save.soundEnabled)
                         .onChange(of: store.save.soundEnabled) { _, _ in
                             store.syncAudioSettings()
                             store.persist()
                         }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("音效音量")
+                            Spacer()
+                            Text("\(Int(store.save.sfxVolume * 100))%")
+                                .foregroundColor(.secondary)
+                        }
+                        Slider(value: $store.save.sfxVolume, in: 0...1, step: 0.05)
+                            .onChange(of: store.save.sfxVolume) { _, _ in
+                                store.syncAudioSettings()
+                                store.persist()
+                            }
+                    }
+                    .disabled(!store.save.soundEnabled)
                     Toggle("触觉震动反馈", isOn: $store.save.hapticsEnabled)
                         .onChange(of: store.save.hapticsEnabled) { _, _ in
                             store.syncAudioSettings()
@@ -204,7 +218,31 @@ struct MainTabView: View {
                         }
                 }
 
+                Section("打击感与无障碍辅助") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("屏幕震动强度")
+                            Spacer()
+                            Text("\(Int(store.save.shakeStrength * 100))%")
+                                .foregroundColor(.secondary)
+                        }
+                        Slider(value: $store.save.shakeStrength, in: 0...1, step: 0.05)
+                            .onChange(of: store.save.shakeStrength) { _, _ in
+                                store.persist()
+                            }
+                    }
+                    Toggle("减少强闪烁（光敏保护）", isOn: $store.save.reduceFlashing)
+                        .onChange(of: store.save.reduceFlashing) { _, _ in
+                            store.persist()
+                        }
+                    Toggle("减少镜头晃动与缩放", isOn: $store.save.reduceCameraMotion)
+                        .onChange(of: store.save.reduceCameraMotion) { _, _ in
+                            store.persist()
+                        }
+                }
+
                 Section("个人统计") {
+                    LabeledContent("存档架构", value: "v\(store.save.saveVersion) · 原子双备份")
                     LabeledContent("累计击杀怪物", value: "\(store.save.totalKills)")
                     LabeledContent("累计战斗场次", value: "\(store.save.totalBattles)")
                     LabeledContent("已通关最高章节", value: "第 \(store.save.highestClearedChapter) 章")

@@ -372,7 +372,10 @@ struct BattleHubView: View {
             towerFloor: store.save.skyTowerFloor,
             towerModifier: mod,
             playerStats: store.computePlayerStats(),
-            damageNumbersEnabled: store.save.damageNumbersEnabled
+            damageNumbersEnabled: store.save.damageNumbersEnabled,
+            shakeStrength: store.save.shakeStrength,
+            reduceFlashing: store.save.reduceFlashing,
+            reduceCameraMotion: store.save.reduceCameraMotion
         )
         onLaunchBattle(cfg)
     }

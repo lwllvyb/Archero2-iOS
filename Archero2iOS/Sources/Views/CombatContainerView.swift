@@ -9,6 +9,9 @@ struct CombatContainerView: View {
     @StateObject private var hud = CombatHUDModel()
     @State private var scene: ArcheroCombatScene?
     @State private var showPauseMenu = false
+    @State private var hitVignetteAlpha: Double = 0
+    @State private var delayedPlayerHPRatio: Double = 1.0
+    @State private var delayedBossHPRatio: Double = 1.0
 
     var body: some View {
         GeometryReader { geo in
@@ -19,6 +22,11 @@ struct CombatContainerView: View {
                 } else {
                     AppTheme.bgDark.ignoresSafeArea()
                 }
+
+                // MARK: - Screen-Edge Damage Vignette & Low-HP Warning (game-feel + WCAG accessibility)
+                damageVignetteOverlay
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
 
                 // MARK: - Top HUD Overlay
                 VStack(spacing: 6) {
@@ -41,6 +49,8 @@ struct CombatContainerView: View {
                             .transition(.opacity)
                     }
 
+                    Spacer()
+
                     if hud.portalReady {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.up.circle.fill")
@@ -49,12 +59,11 @@ struct CombatContainerView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(AppTheme.emerald)
                         .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .background(Color.black.opacity(0.72))
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.76))
                         .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppTheme.emerald.opacity(0.6), lineWidth: 1))
                     }
-
-                    Spacer()
 
                     bottomHUDStrip
                 }
@@ -79,7 +88,13 @@ struct CombatContainerView: View {
             }
             .onAppear {
                 if scene == nil {
-                    let s = ArcheroCombatScene(size: geo.size, config: config, hud: hud)
+                    let s = ArcheroCombatScene(
+                        size: geo.size,
+                        config: config,
+                        hud: hud,
+                        safeTopInset: geo.safeAreaInsets.top,
+                        safeBottomInset: geo.safeAreaInsets.bottom
+                    )
                     s.onBattleFinished = { victory, waves, total, kills, dmg, dur, gold in
                         DispatchQueue.main.async {
                             let summary = store.settleBattle(
@@ -99,8 +114,55 @@ struct CombatContainerView: View {
                     scene = s
                 }
             }
+            .onChange(of: hud.damageFlashToken) { _, _ in
+                let peak = store.save.reduceFlashing ? 0.16 : 0.42
+                withAnimation(.easeOut(duration: 0.06)) {
+                    hitVignetteAlpha = peak
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    withAnimation(.easeOut(duration: 0.28)) {
+                        hitVignetteAlpha = 0
+                    }
+                }
+            }
+            .onChange(of: hud.currentHP) { _, newHP in
+                let ratio = max(0, min(1, newHP / max(1, hud.maxHP)))
+                if ratio > delayedPlayerHPRatio {
+                    delayedPlayerHPRatio = ratio
+                } else {
+                    withAnimation(.easeOut(duration: 0.48)) {
+                        delayedPlayerHPRatio = ratio
+                    }
+                }
+            }
+            .onChange(of: hud.bossHP) { _, newBossHP in
+                let ratio = max(0, min(1, newBossHP / max(1, hud.bossMaxHP)))
+                if ratio > delayedBossHPRatio {
+                    delayedBossHPRatio = ratio
+                } else {
+                    withAnimation(.easeOut(duration: 0.42)) {
+                        delayedBossHPRatio = ratio
+                    }
+                }
+            }
         }
         .statusBarHidden(true)
+    }
+
+    private var damageVignetteOverlay: some View {
+        let lowAlpha: Double = hud.lowHPWarning ? (store.save.reduceFlashing ? 0.12 : 0.22) : 0
+        let totalAlpha = max(hitVignetteAlpha, lowAlpha)
+        return RoundedRectangle(cornerRadius: 0)
+            .strokeBorder(
+                LinearGradient(
+                    colors: [Color.red.opacity(totalAlpha), Color.red.opacity(totalAlpha * 0.45)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: hitVignetteAlpha > 0.05 ? 20 : 12
+            )
+            .background(Color.red.opacity(store.save.reduceFlashing ? 0 : hitVignetteAlpha * 0.22))
+            .animation(.easeOut(duration: 0.25), value: hud.lowHPWarning)
     }
 
     // MARK: - HUD Components
@@ -191,12 +253,24 @@ struct CombatContainerView: View {
                     .cornerRadius(6)
 
                 GeometryReader { g in
+                    let curRatio = max(0, min(1, hud.currentHP / max(1, hud.maxHP)))
                     ZStack(alignment: .leading) {
                         RoundedRectangle(cornerRadius: 6)
                             .fill(Color.black.opacity(0.65))
+                        // Delayed damage trail bar (game-ui-ux + game-feel readability)
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(LinearGradient(colors: [AppTheme.emerald, Color.green], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: g.size.width * max(0, min(1, hud.currentHP / max(1, hud.maxHP))))
+                            .fill(Color.white.opacity(0.65))
+                            .frame(width: g.size.width * max(curRatio, delayedPlayerHPRatio))
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(
+                                LinearGradient(
+                                    colors: hud.lowHPWarning ? [AppTheme.crimson, .orange] : [AppTheme.emerald, Color.green],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: g.size.width * curRatio)
+                            .animation(.easeOut(duration: 0.10), value: curRatio)
                         HStack {
                             Text("HP \(Int(hud.currentHP))/\(Int(hud.maxHP))")
                                 .font(.system(size: 10, weight: .heavy))
@@ -241,10 +315,14 @@ struct CombatContainerView: View {
                     .foregroundColor(.white.opacity(0.85))
             }
             GeometryReader { g in
+                let curRatio = max(0, min(1, hp / max(1, maxHP)))
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.black.opacity(0.7))
+                    Capsule().fill(Color.white.opacity(0.55))
+                        .frame(width: g.size.width * max(curRatio, delayedBossHPRatio))
                     Capsule().fill(color)
-                        .frame(width: g.size.width * max(0, min(1, hp / max(1, maxHP))))
+                        .frame(width: g.size.width * curRatio)
+                        .animation(.easeOut(duration: 0.10), value: curRatio)
                 }
             }
             .frame(height: 9)
@@ -403,8 +481,40 @@ struct CombatContainerView: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 170)
+                    .frame(maxHeight: min(160, CGFloat(max(1, (hud.activeSkillIds.count + 2) / 3)) * 42))
                 }
+
+                VStack(spacing: 8) {
+                    HStack {
+                        Text("震动强度 \(Int(store.save.shakeStrength * 100))%")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white.opacity(0.85))
+                        Slider(value: $store.save.shakeStrength, in: 0...1, step: 0.05)
+                            .tint(AppTheme.gold)
+                            .onChange(of: store.save.shakeStrength) { _, _ in
+                                syncRuntimeCombatSettings()
+                            }
+                    }
+                    HStack(spacing: 12) {
+                        Toggle("减闪烁", isOn: $store.save.reduceFlashing)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                            .tint(AppTheme.cyan)
+                            .onChange(of: store.save.reduceFlashing) { _, _ in
+                                syncRuntimeCombatSettings()
+                            }
+                        Toggle("减晃动", isOn: $store.save.reduceCameraMotion)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                            .tint(AppTheme.cyan)
+                            .onChange(of: store.save.reduceCameraMotion) { _, _ in
+                                syncRuntimeCombatSettings()
+                            }
+                    }
+                }
+                .padding(10)
+                .background(AppTheme.cardBg)
+                .cornerRadius(12)
 
                 HStack(spacing: 12) {
                     Button("退出结算") {
@@ -425,6 +535,15 @@ struct CombatContainerView: View {
             .cornerRadius(20)
             .padding(24)
         }
+    }
+
+    private func syncRuntimeCombatSettings() {
+        scene?.applyRuntimeSettings(
+            shakeStrength: store.save.shakeStrength,
+            reduceFlashing: store.save.reduceFlashing,
+            reduceCameraMotion: store.save.reduceCameraMotion
+        )
+        store.persist()
     }
 
     // MARK: - Battle Result Settlement

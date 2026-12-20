@@ -348,6 +348,73 @@ final class SpriteTextureFactory {
             }
         }
     }
+
+    // MARK: - Pooled FX & Atmospheric Textures
+
+    func particleTexture() -> SKTexture {
+        let size = CGSize(width: 16, height: 16)
+        return texture(key: "fx_soft_particle", size: size) { ctx, rect in
+            let colors = [
+                UIColor.white.cgColor,
+                UIColor.white.withAlphaComponent(0.7).cgColor,
+                UIColor.white.withAlphaComponent(0.0).cgColor
+            ] as CFArray
+            let space = CGColorSpaceCreateDeviceRGB()
+            if let grad = CGGradient(colorsSpace: space, colors: colors, locations: [0.0, 0.45, 1.0]) {
+                let center = CGPoint(x: rect.midX, y: rect.midY)
+                ctx.drawRadialGradient(grad, startCenter: center, startRadius: 0, endCenter: center, endRadius: rect.width / 2, options: [])
+            }
+        }
+    }
+
+    func sparkTexture() -> SKTexture {
+        let size = CGSize(width: 10, height: 22)
+        return texture(key: "fx_spark", size: size) { ctx, rect in
+            let diamond = UIBezierPath()
+            diamond.move(to: CGPoint(x: rect.midX, y: 1))
+            diamond.addLine(to: CGPoint(x: rect.maxX - 1, y: rect.midY))
+            diamond.addLine(to: CGPoint(x: rect.midX, y: rect.maxY - 1))
+            diamond.addLine(to: CGPoint(x: 1, y: rect.midY))
+            diamond.close()
+            ctx.setFillColor(UIColor.white.cgColor)
+            ctx.addPath(diamond.cgPath)
+            ctx.fillPath()
+        }
+    }
+
+    func beveledObstacleTexture(size: CGSize, themeHex: String) -> SKTexture {
+        let key = "obs_\(Int(size.width))x\(Int(size.height))_\(themeHex)"
+        let drawSize = CGSize(width: size.width + 10, height: size.height + 12)
+        return texture(key: key, size: drawSize) { ctx, _ in
+            let theme = UIColor(hexString: themeHex)
+            let bodyRect = CGRect(x: 5, y: 4, width: size.width, height: size.height)
+
+            // Contact shadow below obstacle
+            let shadowRect = CGRect(x: 5, y: 9, width: size.width, height: size.height)
+            let shadowPath = UIBezierPath(roundedRect: shadowRect, cornerRadius: 10)
+            ctx.setFillColor(UIColor.black.withAlphaComponent(0.45).cgColor)
+            ctx.addPath(shadowPath.cgPath)
+            ctx.fillPath()
+
+            // Base stone block
+            let basePath = UIBezierPath(roundedRect: bodyRect, cornerRadius: 10)
+            ctx.setFillColor(UIColor(white: 0.20, alpha: 0.96).cgColor)
+            ctx.addPath(basePath.cgPath)
+            ctx.fillPath()
+
+            // Top bevel highlight (light from top-left)
+            let topCap = UIBezierPath(roundedRect: bodyRect.insetBy(dx: 4, dy: 4), cornerRadius: 7)
+            ctx.setFillColor(UIColor(white: 0.30, alpha: 0.85).cgColor)
+            ctx.addPath(topCap.cgPath)
+            ctx.fillPath()
+
+            // Theme rune trim
+            ctx.setStrokeColor(theme.withAlphaComponent(0.75).cgColor)
+            ctx.setLineWidth(2.2)
+            ctx.addPath(basePath.cgPath)
+            ctx.strokePath()
+        }
+    }
 }
 
 extension UIColor {

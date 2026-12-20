@@ -16,21 +16,79 @@ final class GameStore: ObservableObject {
     @Published var toastMessage: String? = nil
 
     private let saveURL: URL
+    private let backupURL: URL
+    private let tempURL: URL
+    private var refuseOverwriteNewerSave = false
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         self.saveURL = docs.appendingPathComponent("archero2_save_v1.json")
+        self.backupURL = docs.appendingPathComponent("archero2_save_v1.json.bak")
+        self.tempURL = docs.appendingPathComponent("archero2_save_v1.json.tmp")
 
-        if let data = try? Data(contentsOf: saveURL),
-           let decoded = try? JSONDecoder().decode(PlayerSaveData.self, from: data) {
-            self.save = decoded
+        var loadedFromBackup = false
+        var refusedNewer = false
+        if let result = Self.loadDefensively(primary: saveURL, backup: backupURL) {
+            self.save = result.data
+            loadedFromBackup = result.usedBackup
+            refusedNewer = result.refusedNewer
         } else {
             self.save = Self.makeStarterSave()
         }
+        self.refuseOverwriteNewerSave = refusedNewer
 
         ensureDefaults()
         refreshEnergy()
         syncAudioSettings()
+
+        if loadedFromBackup {
+            showToast("主存档异常，已自动从备份恢复进度")
+        } else if refusedNewer {
+            showToast("检测到更高版本存档，当前以只读模式保护原存档")
+        }
+    }
+
+    private struct SaveLoadResult {
+        let data: PlayerSaveData
+        let usedBackup: Bool
+        let refusedNewer: Bool
+    }
+
+    private static func loadDefensively(primary: URL, backup: URL) -> SaveLoadResult? {
+        let decoder = JSONDecoder()
+        for (idx, url) in [primary, backup].enumerated() {
+            guard FileManager.default.fileExists(atPath: url.path),
+                  let raw = try? Data(contentsOf: url),
+                  var decoded = try? decoder.decode(PlayerSaveData.self, from: raw) else {
+                continue
+            }
+            if decoded.saveVersion > PlayerSaveData.currentSaveVersion {
+                return SaveLoadResult(data: makeStarterSave(), usedBackup: false, refusedNewer: true)
+            }
+            if decoded.saveVersion < PlayerSaveData.currentSaveVersion {
+                decoded = migrateSave(decoded)
+            }
+            return SaveLoadResult(data: decoded, usedBackup: idx == 1, refusedNewer: false)
+        }
+        return nil
+    }
+
+    private static func migrateSave(_ data: PlayerSaveData) -> PlayerSaveData {
+        var migrated = data
+        var v = migrated.saveVersion
+        while v < PlayerSaveData.currentSaveVersion {
+            switch v {
+            case 1:
+                // v1 -> v2: clamp new audio & accessibility settings into safe ranges
+                migrated.sfxVolume = min(1.0, max(0.0, migrated.sfxVolume))
+                migrated.shakeStrength = min(1.0, max(0.0, migrated.shakeStrength))
+            default:
+                break
+            }
+            v += 1
+            migrated.saveVersion = v
+        }
+        return migrated
     }
 
     // MARK: - Starter Account (Playable Immediately with Rich Starter Kit)
@@ -104,13 +162,27 @@ final class GameStore: ObservableObject {
     }
 
     func persist() {
-        if let data = try? JSONEncoder().encode(save) {
+        guard !refuseOverwriteNewerSave else { return }
+        save.saveVersion = PlayerSaveData.currentSaveVersion
+        guard let data = try? JSONEncoder().encode(save) else { return }
+        let fm = FileManager.default
+        do {
+            try data.write(to: tempURL, options: .atomic)
+            if fm.fileExists(atPath: saveURL.path) {
+                if fm.fileExists(atPath: backupURL.path) {
+                    try? fm.removeItem(at: backupURL)
+                }
+                try? fm.moveItem(at: saveURL, to: backupURL)
+            }
+            try fm.moveItem(at: tempURL, to: saveURL)
+        } catch {
             try? data.write(to: saveURL, options: .atomic)
         }
     }
 
     func syncAudioSettings() {
         SoundManager.shared.isSoundEnabled = save.soundEnabled
+        SoundManager.shared.sfxVolume = save.sfxVolume
         SoundManager.shared.isHapticsEnabled = save.hapticsEnabled
     }
 
