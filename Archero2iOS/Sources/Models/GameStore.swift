@@ -925,6 +925,7 @@ final class GameStore: ObservableObject {
         save.runeShovels += 25
         save.enchantStones += 50
         save.energy = save.maxEnergy
+        save.unlockedChapter = GameCatalog.chapters.count
         for slot in GearSlot.allCases {
             save.slotScrolls[slot.rawValue] = (save.slotScrolls[slot.rawValue] ?? 0) + 100
         }
@@ -932,7 +933,15 @@ final class GameStore: ObservableObject {
         let spear = EquipmentItem(templateId: "eq_oracle_weapon", rarity: .epic)
         save.equipmentInventory.append(spear)
         SoundManager.shared.play(.chestOpen)
-        showToast("已发放开发者测试资源包（含 S 级神谕长枪）！")
+        showToast("已发放测试资源包（含 S 级神谕长枪 + 全20章解锁）！")
+        persist()
+    }
+
+    func unlockAllChaptersForSandbox() {
+        save.unlockedChapter = GameCatalog.chapters.count
+        SoundManager.shared.play(.levelUp)
+        SoundManager.shared.haptic(.medium)
+        showToast("已解锁全部 \(GameCatalog.chapters.count) 个章节，可自由挑选体验！")
         persist()
     }
 

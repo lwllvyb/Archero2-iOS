@@ -183,19 +183,20 @@ struct CombatContainerView: View {
                         .cornerRadius(10)
                 }
 
-                // Wave / Timer Pill
+                    // Wave / Timer + Live Stats Pill
                 VStack(alignment: .leading, spacing: 2) {
                     if let rem = hud.remainingSeconds {
                         Text(String(format: "%@ · 剩余 %02d:%02d", config.mode.displayName, rem / 60, rem % 60))
-                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                            .font(.system(size: 13, weight: .black, design: .rounded))
                             .foregroundColor(AppTheme.gold)
                     } else {
-                        Text("\(config.mode == .skyTower ? "通天塔 \(config.towerFloor)层" : config.mode.displayName) · 波次 \(hud.currentWave)/\(hud.totalWaves)")
-                            .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        Text("\(config.mode == .skyTower ? "通天塔 \(config.towerFloor)层" : config.chapter.name) · 波次 \(hud.currentWave)/\(hud.totalWaves)")
+                            .font(.system(size: 12, weight: .black, design: .rounded))
                             .foregroundColor(.white)
+                            .lineLimit(1)
                     }
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         Label("\(hud.goldCollected)", systemImage: "bitcoinsign.circle.fill")
                             .foregroundColor(AppTheme.gold)
                         Label("\(hud.killsCount)", systemImage: "flame.fill")
@@ -203,9 +204,19 @@ struct CombatContainerView: View {
                         if config.mode == .sealBattle {
                             Text("总伤 \(formatCompact(hud.totalDamageDealt))")
                                 .foregroundColor(AppTheme.cyan)
-                        } else if hud.comboCount > 1 {
+                        } else if hud.liveDPS > 0 {
+                            Text("DPS \(formatCompact(hud.liveDPS))")
+                                .foregroundColor(.white.opacity(0.75))
+                        }
+                        if hud.comboCount > 1 {
+                            let comboColor: Color = hud.comboCount >= 20 ? AppTheme.crimson : (hud.comboCount >= 10 ? AppTheme.gold : AppTheme.cyan)
                             Text("\(hud.comboCount) 连击")
-                                .foregroundColor(AppTheme.cyan)
+                                .font(.system(size: 10, weight: .black, design: .rounded))
+                                .foregroundColor(.black)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(comboColor)
+                                .cornerRadius(5)
                         }
                     }
                     .font(.system(size: 11, weight: .bold))
@@ -288,19 +299,45 @@ struct CombatContainerView: View {
                 .frame(height: 18)
             }
 
-            // EXP Bar
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.black.opacity(0.5))
-                    Capsule().fill(AppTheme.cyan)
+            // EXP Bar + Procedural Terrain Indicator Strip
+            HStack(spacing: 8) {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.black.opacity(0.55))
+                        Capsule().fill(
+                            LinearGradient(colors: [AppTheme.cyan, AppTheme.purple], startPoint: .leading, endPoint: .trailing)
+                        )
                         .frame(width: g.size.width * max(0, min(1, hud.currentExp / max(1, hud.expToNextLevel))))
+                    }
+                }
+                .frame(height: 5)
+
+                if !hud.terrainLayoutName.isEmpty {
+                    HStack(spacing: 3) {
+                        Image(systemName: "mountain.2.fill")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(AppTheme.gold)
+                        Text(hud.terrainLayoutName)
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundColor(.white.opacity(0.86))
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.10))
+                    .cornerRadius(5)
                 }
             }
-            .frame(height: 5)
         }
-        .padding(8)
-        .background(Color.black.opacity(0.45))
-        .cornerRadius(14)
+        .padding(9)
+        .background(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .fill(Color(red: 0.06, green: 0.08, blue: 0.14).opacity(0.76))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                )
+        )
     }
 
     private func bossBarView(name: String, hp: Double, maxHP: Double, color: Color) -> some View {
@@ -338,22 +375,43 @@ struct CombatContainerView: View {
             if !hud.activeSkillIds.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(hud.activeSkillIds.prefix(10), id: \.self) { sid in
+                        ForEach(hud.activeSkillIds.prefix(12), id: \.self) { sid in
                             let sk = GameCatalog.skill(for: sid)
-                            Image(systemName: sk.iconName)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(sk.rarity.color)
-                                .frame(width: 26, height: 26)
-                                .background(Color.black.opacity(0.62))
-                                .cornerRadius(7)
-                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(sk.rarity.color.opacity(0.8), lineWidth: 1))
+                            let stacks = hud.activeSkillCounts[sid] ?? 1
+                            ZStack(alignment: .bottomTrailing) {
+                                Image(systemName: sk.iconName)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(sk.rarity.color)
+                                    .frame(width: 28, height: 28)
+                                    .background(Color(red: 0.07, green: 0.09, blue: 0.15).opacity(0.84))
+                                    .cornerRadius(8)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(sk.rarity.color.opacity(0.85), lineWidth: 1.2))
+                                if stacks > 1 {
+                                    Text("×\(stacks)")
+                                        .font(.system(size: 8, weight: .black, design: .rounded))
+                                        .foregroundColor(.black)
+                                        .padding(.horizontal, 3)
+                                        .background(AppTheme.gold)
+                                        .cornerRadius(3)
+                                        .offset(x: 2, y: 2)
+                                }
+                            }
                         }
                     }
+                    .padding(.vertical, 2)
                 }
             } else {
-                Text("拖动摇杆走位躲避 · 松手自动锁定射击")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.65))
+                HStack(spacing: 5) {
+                    Image(systemName: "hand.draw.fill")
+                        .foregroundColor(AppTheme.cyan)
+                    Text("拖动摇杆灵活走位 · 松手自动锁定射击 · 击爆红桶可清群怪")
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(.white.opacity(0.75))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.45))
+                .cornerRadius(8)
             }
             Spacer()
         }
@@ -362,57 +420,81 @@ struct CombatContainerView: View {
     // MARK: - Skill Offer Modal
 
     private func skillOfferOverlay(_ offer: SkillOfferModal) -> some View {
-        ZStack {
-            Color.black.opacity(0.78).ignoresSafeArea()
+        let accent: Color = offer.provider == .devil ? AppTheme.crimson : (offer.provider == .angel ? AppTheme.cyan : AppTheme.gold)
+        return ZStack {
+            Color.black.opacity(0.82).ignoresSafeArea()
+            RadialGradient(colors: [accent.opacity(0.24), .clear], center: .center, startRadius: 20, endRadius: 260)
+                .ignoresSafeArea()
+
             VStack(spacing: 14) {
-                VStack(spacing: 4) {
-                    Text(offer.provider.title)
-                        .font(.system(size: 22, weight: .black, design: .rounded))
-                        .foregroundColor(offer.provider == .devil ? AppTheme.crimson : AppTheme.gold)
+                VStack(spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: offer.provider == .devil ? "flame.fill" : "sparkles")
+                            .foregroundColor(accent)
+                        Text(offer.provider.title)
+                            .font(.system(size: 22, weight: .black, design: .rounded))
+                            .foregroundColor(accent)
+                        Image(systemName: offer.provider == .devil ? "flame.fill" : "sparkles")
+                            .foregroundColor(accent)
+                    }
                     Text(offer.provider.subtitle)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white.opacity(0.78))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.80))
                 }
 
                 VStack(spacing: 10) {
                     ForEach(offer.skills) { skill in
                         let devilCost = offer.devilHPCosts[skill.id]
+                        let ownedStacks = hud.activeSkillCounts[skill.id] ?? 0
                         Button {
                             scene?.selectSkillFromOffer(skill, devilCostHP: devilCost)
                         } label: {
                             HStack(spacing: 12) {
                                 ZStack {
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(skill.rarity.color.opacity(0.24))
-                                        .frame(width: 52, height: 52)
-                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(skill.rarity.color, lineWidth: 2))
+                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [skill.rarity.color.opacity(0.35), skill.rarity.color.opacity(0.12)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                        .frame(width: 54, height: 54)
+                                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(skill.rarity.color, lineWidth: 2))
+                                        .shadow(color: skill.rarity.color.opacity(0.42), radius: 6, y: 2)
                                     Image(systemName: skill.iconName)
-                                        .font(.system(size: 22, weight: .bold))
+                                        .font(.system(size: 23, weight: .bold))
                                         .foregroundColor(skill.rarity.color)
                                 }
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack(spacing: 6) {
                                         Text(skill.name)
-                                            .font(.system(size: 16, weight: .heavy, design: .rounded))
+                                            .font(.system(size: 16, weight: .black, design: .rounded))
                                             .foregroundColor(.white)
                                         Text(skill.rarity.displayName)
-                                            .font(.system(size: 10, weight: .bold))
+                                            .font(.system(size: 10, weight: .black))
                                             .foregroundColor(.white)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
                                             .background(skill.rarity.color)
                                             .cornerRadius(4)
-                                        Text(skill.category.displayName)
-                                            .font(.system(size: 10, weight: .semibold))
-                                            .foregroundColor(.white.opacity(0.65))
+                                        if ownedStacks > 0 {
+                                            Text("已拥有 ×\(ownedStacks)")
+                                                .font(.system(size: 9, weight: .black))
+                                                .foregroundColor(.black)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1.5)
+                                                .background(AppTheme.gold)
+                                                .cornerRadius(4)
+                                        }
                                     }
                                     Text(skill.subtitle)
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.system(size: 12, weight: .heavy))
                                         .foregroundColor(AppTheme.gold)
                                     Text(skill.description)
                                         .font(.system(size: 11))
-                                        .foregroundColor(.white.opacity(0.75))
+                                        .foregroundColor(.white.opacity(0.76))
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
                                     if let hpCost = devilCost {
@@ -424,9 +506,7 @@ struct CombatContainerView: View {
                                 Spacer()
                             }
                             .padding(12)
-                            .background(AppTheme.cardBg)
-                            .cornerRadius(14)
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(skill.rarity.color.opacity(0.65), lineWidth: 1.5))
+                            .gamePanel(cornerRadius: 15, accent: skill.rarity.color.opacity(0.78), lineWidth: 1.5)
                         }
                     }
                 }
@@ -436,14 +516,12 @@ struct CombatContainerView: View {
                         scene?.declineDevilOffer()
                     }
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white.opacity(0.8))
+                    .foregroundColor(.white.opacity(0.82))
                     .padding(.vertical, 8)
                 }
             }
             .padding(18)
-            .background(AppTheme.cardElevated)
-            .cornerRadius(22)
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(AppTheme.gold.opacity(0.45), lineWidth: 1.5))
+            .gamePanel(cornerRadius: 24, accent: accent.opacity(0.65), lineWidth: 1.6)
             .padding(.horizontal, 16)
         }
     }
@@ -549,14 +627,28 @@ struct CombatContainerView: View {
     // MARK: - Battle Result Settlement
 
     private func battleResultOverlay(_ res: BattleResultSummary) -> some View {
-        ZStack {
-            Color.black.opacity(0.84).ignoresSafeArea()
+        let accent = res.victory ? AppTheme.gold : AppTheme.crimson
+        return ZStack {
+            Color.black.opacity(0.86).ignoresSafeArea()
+            RadialGradient(colors: [accent.opacity(0.26), .clear], center: .center, startRadius: 16, endRadius: 260)
+                .ignoresSafeArea()
+
             VStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(accent.opacity(0.22))
+                        .frame(width: 64, height: 64)
+                        .overlay(Circle().stroke(accent, lineWidth: 2))
+                    Image(systemName: res.victory ? "trophy.fill" : "shield.slash.fill")
+                        .font(.system(size: 30, weight: .bold))
+                        .foregroundColor(accent)
+                }
+
                 Text(res.victory ? "战斗胜利！" : "挑战结束")
                     .font(.system(size: 28, weight: .black, design: .rounded))
-                    .foregroundColor(res.victory ? AppTheme.gold : AppTheme.crimson)
+                    .foregroundColor(accent)
 
-                HStack(spacing: 18) {
+                HStack(spacing: 12) {
                     statPill(title: "波次", value: "\(res.wavesCleared)/\(res.totalWaves)")
                     statPill(title: "击败", value: "\(res.kills)")
                     statPill(title: "总伤害", value: formatCompact(res.totalDamageDealt))

@@ -39,14 +39,13 @@ struct EquipmentView: View {
                     slotUpgradePanel(selectedSlot)
                 }
                 .padding(14)
-                .background(AppTheme.cardBg)
-                .cornerRadius(18)
+                .gamePanel(cornerRadius: 18, accent: AppTheme.gold.opacity(0.42), lineWidth: 1.2)
 
                 // Inventory Bag
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("装备背包 (\(store.save.equipmentInventory.count))")
-                            .font(.system(size: 15, weight: .heavy))
+                            .font(.system(size: 15, weight: .black, design: .rounded))
                             .foregroundColor(.white)
                         Spacer()
                         Text("点击装备可穿戴 / 铁匠铺升阶合成")
@@ -67,8 +66,7 @@ struct EquipmentView: View {
                     }
                 }
                 .padding(14)
-                .background(AppTheme.cardBg)
-                .cornerRadius(18)
+                .gamePanel(cornerRadius: 18, accent: .white.opacity(0.18))
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 22)

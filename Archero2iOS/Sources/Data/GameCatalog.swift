@@ -656,23 +656,62 @@ enum GameCatalog {
         artifactTemplates.first(where: { $0.id == id }) ?? artifactTemplates[0]
     }
 
-    // MARK: - 10 Campaign Chapters (All 3 Archero 2 Chapter Formats)
+    // MARK: - 20 Campaign Chapters across 4 Acts (All 3 Archero 2 Chapter Formats)
 
     static let chapters: [ChapterDefinition] = [
+        // Act I · 失落大陆 (1–5)
         ChapterDefinition(id: 1, name: "第1章 · 翡翠遗迹", subtitle: "经典闯关 · 初试弓弦", format: .classic50, totalWaves: 20, durationSeconds: 0, recommendedPower: 900, themeColorHex: "#10B981", floorColorHex: "#15251E", bossArchetype: .bossTroll, requiredTowerFloor: 1, goldReward: 2400, gemReward: 120),
         ChapterDefinition(id: 2, name: "第2章 · 幽暗墓地", subtitle: "单图防守 · 亡灵潮汐", format: .defense50, totalWaves: 25, durationSeconds: 0, recommendedPower: 1600, themeColorHex: "#8B5CF6", floorColorHex: "#1C1829", bossArchetype: .bossNecromancer, requiredTowerFloor: 1, goldReward: 3600, gemReward: 150),
         ChapterDefinition(id: 3, name: "第3章 · 炽焰峡谷", subtitle: "限时生存 · 3分钟死守", format: .timedSurvival, totalWaves: 30, durationSeconds: 180, recommendedPower: 2600, themeColorHex: "#F97316", floorColorHex: "#291814", bossArchetype: .bossInferno, requiredTowerFloor: 1, goldReward: 4800, gemReward: 180),
-        ChapterDefinition(id: 4, name: "第4章 · 霜雪神殿", subtitle: "50波史诗闯关 · 极寒考验", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 4200, themeColorHex: "#38BDF8", floorColorHex: "#14222D", bossArchetype: .bossFrostWyrm, requiredTowerFloor: 5, goldReward: 6800, gemReward: 220),
+        ChapterDefinition(id: 4, name: "第4章 · 霜雪神殿", subtitle: "50波史诗闯关 · 冰河护城", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 4200, themeColorHex: "#38BDF8", floorColorHex: "#14222D", bossArchetype: .bossFrostWyrm, requiredTowerFloor: 5, goldReward: 6800, gemReward: 220),
         ChapterDefinition(id: 5, name: "第5章 · 虚空圣域", subtitle: "50波单图防守 · 弹幕狂潮", format: .defense50, totalWaves: 50, durationSeconds: 0, recommendedPower: 6500, themeColorHex: "#EC4899", floorColorHex: "#241426", bossArchetype: .bossVoidAngel, requiredTowerFloor: 10, goldReward: 9500, gemReward: 260),
-        ChapterDefinition(id: 6, name: "第6章 · 龙息焦土", subtitle: "6分钟极限生存 · 双Boss降临", format: .timedSurvival, totalWaves: 50, durationSeconds: 360, recommendedPower: 9800, themeColorHex: "#EF4444", floorColorHex: "#2A1517", bossArchetype: .bossInferno, requiredTowerFloor: 15, goldReward: 13000, gemReward: 300),
+
+        // Act II · 元素裂谷 (6–10)
+        ChapterDefinition(id: 6, name: "第6章 · 龙息焦土", subtitle: "6分钟极限生存 · 熔岩河道", format: .timedSurvival, totalWaves: 50, durationSeconds: 360, recommendedPower: 9800, themeColorHex: "#EF4444", floorColorHex: "#2A1517", bossArchetype: .bossInferno, requiredTowerFloor: 15, goldReward: 13000, gemReward: 300),
         ChapterDefinition(id: 7, name: "第7章 · 失落神谕城", subtitle: "50波史诗闯关 · 诸神试炼", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 14500, themeColorHex: "#06B6D4", floorColorHex: "#122429", bossArchetype: .bossNecromancer, requiredTowerFloor: 20, goldReward: 18000, gemReward: 360),
         ChapterDefinition(id: 8, name: "第8章 · 永冻深渊", subtitle: "50波单图防守 · 冰龙巢穴", format: .defense50, totalWaves: 50, durationSeconds: 0, recommendedPower: 22000, themeColorHex: "#60A5FA", floorColorHex: "#131D2E", bossArchetype: .bossFrostWyrm, requiredTowerFloor: 25, goldReward: 25000, gemReward: 420),
         ChapterDefinition(id: 9, name: "第9章 · 混沌裂隙", subtitle: "6分钟极限生存 · 裂隙领主", format: .timedSurvival, totalWaves: 50, durationSeconds: 360, recommendedPower: 32000, themeColorHex: "#A855F7", floorColorHex: "#1E142D", bossArchetype: .bossVoidAngel, requiredTowerFloor: 30, goldReward: 34000, gemReward: 500),
-        ChapterDefinition(id: 10, name: "第10章 · 苍穹王座", subtitle: "50波终极史诗 · 弓箭传说", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 48000, themeColorHex: "#F59E0B", floorColorHex: "#261E12", bossArchetype: .bossVoidAngel, requiredTowerFloor: 35, goldReward: 50000, gemReward: 800)
+        ChapterDefinition(id: 10, name: "第10章 · 苍穹王座", subtitle: "50波史诗闯关 · 圣殿决战", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 48000, themeColorHex: "#F59E0B", floorColorHex: "#261E12", bossArchetype: .bossVoidAngel, requiredTowerFloor: 35, goldReward: 50000, gemReward: 650),
+
+        // Act III · 秘境奇谭 (11–15)
+        ChapterDefinition(id: 11, name: "第11章 · 沉没亚特兰蒂斯", subtitle: "50波闯关 · 潮汐孤岛与护城河", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 68000, themeColorHex: "#0EA5E9", floorColorHex: "#0D202F", bossArchetype: .bossHydra, requiredTowerFloor: 40, goldReward: 66000, gemReward: 720),
+        ChapterDefinition(id: 12, name: "第12章 · 迷雾竹林", subtitle: "50波防守 · 幽林石墙与伏击桶", format: .defense50, totalWaves: 50, durationSeconds: 0, recommendedPower: 92000, themeColorHex: "#22C55E", floorColorHex: "#10241A", bossArchetype: .bossTroll, requiredTowerFloor: 45, goldReward: 84000, gemReward: 800),
+        ChapterDefinition(id: 13, name: "第13章 · 雷霆高原", subtitle: "4分钟生存 · 雷石矩阵与地刺", format: .timedSurvival, totalWaves: 50, durationSeconds: 240, recommendedPower: 125000, themeColorHex: "#6366F1", floorColorHex: "#15172E", bossArchetype: .bossStormTitan, requiredTowerFloor: 50, goldReward: 105000, gemReward: 900),
+        ChapterDefinition(id: 14, name: "第14章 · 剧毒沼泽", subtitle: "50波闯关 · 毒水泽国与独木桥", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 168000, themeColorHex: "#84CC16", floorColorHex: "#182414", bossArchetype: .bossHydra, requiredTowerFloor: 55, goldReward: 132000, gemReward: 1000),
+        ChapterDefinition(id: 15, name: "第15章 · 猩红古堡", subtitle: "50波防守 · 城堡高墙与血池", format: .defense50, totalWaves: 50, durationSeconds: 0, recommendedPower: 220000, themeColorHex: "#E11D48", floorColorHex: "#28121B", bossArchetype: .bossCrimsonLord, requiredTowerFloor: 60, goldReward: 165000, gemReward: 1150),
+
+        // Act IV · 诸神黄昏 (16–20)
+        ChapterDefinition(id: 16, name: "第16章 · 发条密库", subtitle: "50波闯关 · 机关回廊与爆裂桶", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 290000, themeColorHex: "#D97706", floorColorHex: "#241D13", bossArchetype: .bossStormTitan, requiredTowerFloor: 65, goldReward: 210000, gemReward: 1300),
+        ChapterDefinition(id: 17, name: "第17章 · 水晶矿洞", subtitle: "5分钟生存 · 折射掩体与地下河", format: .timedSurvival, totalWaves: 50, durationSeconds: 300, recommendedPower: 380000, themeColorHex: "#2DD4BF", floorColorHex: "#102626", bossArchetype: .bossFrostWyrm, requiredTowerFloor: 70, goldReward: 265000, gemReward: 1500),
+        ChapterDefinition(id: 18, name: "第18章 · 血月庄园", subtitle: "50波防守 · 迷宫石墙与连环陷阱", format: .defense50, totalWaves: 50, durationSeconds: 0, recommendedPower: 500000, themeColorHex: "#FB7185", floorColorHex: "#29131C", bossArchetype: .bossCrimsonLord, requiredTowerFloor: 75, goldReward: 340000, gemReward: 1750),
+        ChapterDefinition(id: 19, name: "第19章 · 星海裂隙", subtitle: "6分钟极限生存 · 浮空星岛", format: .timedSurvival, totalWaves: 50, durationSeconds: 360, recommendedPower: 660000, themeColorHex: "#C084FC", floorColorHex: "#1B132B", bossArchetype: .bossVoidAngel, requiredTowerFloor: 80, goldReward: 430000, gemReward: 2000),
+        ChapterDefinition(id: 20, name: "第20章 · 永恒神座", subtitle: "50波终极史诗 · 全地形决战", format: .classic50, totalWaves: 50, durationSeconds: 0, recommendedPower: 880000, themeColorHex: "#FACC15", floorColorHex: "#262010", bossArchetype: .bossCrimsonLord, requiredTowerFloor: 90, goldReward: 600000, gemReward: 3000)
     ]
 
     static func chapter(for id: Int) -> ChapterDefinition {
         chapters.first(where: { $0.id == id }) ?? chapters[0]
+    }
+
+    static func actTitle(forChapterId id: Int) -> String {
+        switch id {
+        case 1...5: return "第一幕 · 失落大陆"
+        case 6...10: return "第二幕 · 元素裂谷"
+        case 11...15: return "第三幕 · 秘境奇谭"
+        default: return "第四幕 · 诸神黄昏"
+        }
+    }
+
+    static func terrainTags(forChapterId id: Int) -> [String] {
+        switch id {
+        case 1: return ["巨石", "石墙", "爆裂桶"]
+        case 2: return ["围墙", "地刺", "石柱"]
+        case 3, 6: return ["熔岩河", "巨石", "爆裂桶"]
+        case 4, 8, 17: return ["冰河水域", "围墙", "石柱"]
+        case 11, 14: return ["护城河", "水域孤岛", "石桥"]
+        case 12, 16: return ["迷宫围墙", "爆裂桶", "地刺"]
+        case 13, 15, 18: return ["城墙堡垒", "地刺陷阱", "水域"]
+        default: return ["全随机地形", "水域", "围墙", "爆裂桶"]
+        }
     }
 
     static let skyTowerModifiers: [String] = [

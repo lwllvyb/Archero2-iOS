@@ -79,8 +79,7 @@ struct ShopView: View {
                     .buttonStyle(GameButtonStyle(gradient: [AppTheme.gold, Color.orange], cornerRadius: 12))
                 }
                 .padding(14)
-                .background(AppTheme.cardBg)
-                .cornerRadius(16)
+                .gamePanel(cornerRadius: 16, accent: AppTheme.gold.opacity(0.32))
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 22)
@@ -189,9 +188,7 @@ struct ShopView: View {
             }
         }
         .padding(14)
-        .background(AppTheme.cardBg)
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(accent.opacity(0.35), lineWidth: 1))
+        .gamePanel(cornerRadius: 16, accent: accent.opacity(0.45), lineWidth: 1.1)
     }
 
     private func triggerPull(title: String, type: GameStore.ChestType, count: Int) {

@@ -394,4 +394,53 @@ enum EnemyArchetype: String, Codable, CaseIterable {
     case bossInferno     // Boss 3: 熔岩炎魔君主
     case bossFrostWyrm   // Boss 4: 寒冰巨龙
     case bossVoidAngel   // Boss 5: 虚空堕落天使
+    case bossHydra       // Boss 6: 深海九头蛇
+    case bossStormTitan  // Boss 7: 雷霆泰坦
+    case bossCrimsonLord // Boss 8: 猩红魔尊
+
+    var isBoss: Bool {
+        switch self {
+        case .bossTroll, .bossNecromancer, .bossInferno, .bossFrostWyrm,
+             .bossVoidAngel, .bossHydra, .bossStormTitan, .bossCrimsonLord:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+enum ObstacleKind: String, Codable, CaseIterable {
+    case stone   // 不可穿透巨石：阻挡移动与子弹（穿墙可过，反弹可弹）
+    case wall    // 砖石围墙：连片掩体，阻挡移动与子弹
+    case water   // 水域/护城河：阻挡地面移动，但子弹与瞄准视线可飞越！
+    case spikes  // 地刺陷阱：可通行，周期升起造成穿刺伤害
+    case barrel  // 爆裂炸药桶：阻挡移动与子弹，击碎触发范围大爆炸！
+
+    var blocksGroundMovement: Bool {
+        switch self {
+        case .stone, .wall, .water, .barrel: return true
+        case .spikes: return false
+        }
+    }
+
+    var blocksProjectiles: Bool {
+        switch self {
+        case .stone, .wall, .barrel: return true
+        case .water, .spikes: return false
+        }
+    }
+
+    var isDestructible: Bool {
+        self == .barrel
+    }
+
+    var displayName: String {
+        switch self {
+        case .stone: return "巨石"
+        case .wall: return "围墙"
+        case .water: return "水域"
+        case .spikes: return "地刺"
+        case .barrel: return "爆裂桶"
+        }
+    }
 }

@@ -72,6 +72,8 @@ final class CombatHUDModel: ObservableObject {
     @Published var opponentHP: Double = 0
     @Published var opponentMaxHP: Double = 1
     @Published var activeSkillIds: [String] = []
+    @Published var activeSkillCounts: [String: Int] = [:]
+    @Published var terrainLayoutName: String = ""
     @Published var bannerMessage: String? = nil
     @Published var pendingOffer: SkillOfferModal? = nil
     @Published var resultSummary: BattleResultSummary? = nil

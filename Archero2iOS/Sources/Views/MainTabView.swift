@@ -37,7 +37,7 @@ struct MainTabView: View {
 
     var body: some View {
         ZStack {
-            AppTheme.bgDark.ignoresSafeArea()
+            AppTheme.screenBackground
 
             VStack(spacing: 0) {
                 topResourceBar
@@ -67,19 +67,27 @@ struct MainTabView: View {
             // Toast Notification
             if let toast = store.toastMessage {
                 VStack {
-                    Text(toast)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Color.black.opacity(0.86))
-                        .cornerRadius(14)
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(AppTheme.gold, lineWidth: 1))
-                        .padding(.top, 54)
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(AppTheme.gold)
+                        Text(toast)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(
+                        Capsule()
+                            .fill(Color.black.opacity(0.90))
+                            .overlay(Capsule().stroke(AppTheme.gold.opacity(0.8), lineWidth: 1.2))
+                            .shadow(color: AppTheme.gold.opacity(0.28), radius: 10, y: 4)
+                    )
+                    .padding(.top, 56)
                     Spacer()
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
-                .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: store.toastMessage)
             }
         }
         .fullScreenCover(item: $activeBattle) { config in
@@ -98,44 +106,70 @@ struct MainTabView: View {
     }
 
     private var topResourceBar: some View {
-        HStack(spacing: 8) {
-            // Player Level
-            HStack(spacing: 4) {
-                Image(systemName: "star.circle.fill")
-                    .foregroundColor(AppTheme.gold)
-                Text("Lv.\(store.save.playerLevel)")
-                    .font(.system(size: 12, weight: .black, design: .rounded))
-                    .foregroundColor(.white)
+        let expNeeded = max(1, store.save.playerLevel * 200)
+        let expRatio = min(1.0, Double(store.save.playerExp) / Double(expNeeded))
+
+        return HStack(spacing: 7) {
+            // Player Level Crest with EXP Micro-Bar
+            HStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(LinearGradient(colors: [AppTheme.gold, AppTheme.goldDeep], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 22, height: 22)
+                    Text("\(store.save.playerLevel)")
+                        .font(.system(size: 11, weight: .black, design: .rounded))
+                        .foregroundColor(.black)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Lv.\(store.save.playerLevel)")
+                        .font(.system(size: 10, weight: .black, design: .rounded))
+                        .foregroundColor(.white)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.15)).frame(width: 30, height: 3.5)
+                        Capsule().fill(AppTheme.gold).frame(width: 30 * expRatio, height: 3.5)
+                    }
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(AppTheme.cardBg)
-            .cornerRadius(10)
+            .gamePanel(cornerRadius: 12, accent: AppTheme.gold.opacity(0.45), lineWidth: 1)
 
             // Energy (tap to free refill)
             Button {
                 store.refillEnergyFree()
             } label: {
-                resourcePill(icon: "bolt.fill", text: "\(store.save.energy)/\(store.save.maxEnergy)", color: AppTheme.emerald)
+                HStack(spacing: 4) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(AppTheme.emerald)
+                    Text("\(store.save.energy)/\(store.save.maxEnergy)")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundColor(.white)
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundColor(AppTheme.emerald.opacity(0.85))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+                .gamePanel(cornerRadius: 12, accent: AppTheme.emerald.opacity(0.38), lineWidth: 1)
             }
 
             resourcePill(icon: "bitcoinsign.circle.fill", text: formatNumber(store.save.gold), color: AppTheme.gold)
             resourcePill(icon: "diamond.fill", text: formatNumber(store.save.gems), color: AppTheme.cyan)
 
-            Spacer()
+            Spacer(minLength: 2)
 
             Button {
                 showSettings = true
             } label: {
                 Image(systemName: "gearshape.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .frame(width: 32, height: 32)
-                    .background(AppTheme.cardBg)
-                    .cornerRadius(10)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(width: 33, height: 33)
+                    .gamePanel(cornerRadius: 11, accent: .white.opacity(0.22), lineWidth: 1)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
     }
 
@@ -147,41 +181,67 @@ struct MainTabView: View {
             Text(text)
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
                 .foregroundColor(.white)
+                .lineLimit(1)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(AppTheme.cardBg)
-        .cornerRadius(10)
+        .padding(.vertical, 7)
+        .gamePanel(cornerRadius: 12, accent: color.opacity(0.32), lineWidth: 1)
     }
 
     private var bottomTabBar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             ForEach(MainTab.allCases, id: \.self) { tab in
                 let isSelected = selectedTab == tab
+                let isBattle = tab == .battle
                 Button {
-                    selectedTab = tab
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                        selectedTab = tab
+                    }
                     SoundManager.shared.play(.buttonTap)
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: isSelected ? 20 : 17, weight: .bold))
-                            .foregroundColor(isSelected ? AppTheme.gold : .white.opacity(0.55))
+                        ZStack {
+                            if isBattle {
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: isSelected
+                                                ? [AppTheme.gold, AppTheme.goldDeep]
+                                                : [AppTheme.cardElevated, AppTheme.cardBg],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    .frame(width: 36, height: 36)
+                                    .overlay(Circle().stroke(isSelected ? Color.white.opacity(0.55) : AppTheme.gold.opacity(0.35), lineWidth: 1.2))
+                                    .shadow(color: isSelected ? AppTheme.gold.opacity(0.55) : .clear, radius: 8, y: 2)
+                            }
+                            Image(systemName: tab.icon)
+                                .font(.system(size: isBattle ? 18 : (isSelected ? 19 : 16), weight: .bold))
+                                .foregroundColor(
+                                    isBattle
+                                        ? (isSelected ? .black : AppTheme.gold)
+                                        : (isSelected ? AppTheme.gold : .white.opacity(0.55))
+                                )
+                        }
                         Text(tab.title)
-                            .font(.system(size: 10, weight: isSelected ? .black : .semibold))
+                            .font(.system(size: 10, weight: isSelected ? .black : .semibold, design: .rounded))
                             .foregroundColor(isSelected ? AppTheme.gold : .white.opacity(0.55))
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(isSelected ? AppTheme.gold.opacity(0.14) : Color.clear)
-                    .cornerRadius(12)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(isSelected && !isBattle ? AppTheme.gold.opacity(0.15) : Color.clear)
+                    )
                 }
             }
         }
         .padding(.horizontal, 10)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
-        .background(AppTheme.cardBg)
-        .overlay(Divider().background(Color.white.opacity(0.12)), alignment: .top)
+        .padding(.vertical, 6)
+        .gamePanel(cornerRadius: 22, accent: AppTheme.gold.opacity(0.28), lineWidth: 1.1)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
     }
 
     private var settingsSheet: some View {
@@ -245,13 +305,16 @@ struct MainTabView: View {
                     LabeledContent("存档架构", value: "v\(store.save.saveVersion) · 原子双备份")
                     LabeledContent("累计击杀怪物", value: "\(store.save.totalKills)")
                     LabeledContent("累计战斗场次", value: "\(store.save.totalBattles)")
-                    LabeledContent("已通关最高章节", value: "第 \(store.save.highestClearedChapter) 章")
+                    LabeledContent("已通关最高章节", value: "第 \(store.save.highestClearedChapter) / \(GameCatalog.chapters.count) 章")
                     LabeledContent("通天塔层数", value: "第 \(store.save.skyTowerFloor) 层")
                     LabeledContent("竞技场天梯积分", value: "\(store.save.arenaRating)")
                 }
 
                 Section("体验工具") {
-                    Button("发放测试资源大礼包 (金钻 + S装)") {
+                    Button("解锁全部 20 个章节（自由挑战）") {
+                        store.unlockAllChaptersForSandbox()
+                    }
+                    Button("发放测试资源大礼包 (金钻 + S装 + 全20章)") {
                         store.grantSandboxDevPack()
                     }
                 }
